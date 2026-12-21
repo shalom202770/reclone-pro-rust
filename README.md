@@ -41,6 +41,7 @@
 | Mac עם מעבד Apple (M1 ומעלה) | הקובץ שנגמר ב-`aarch64.dmg` |
 | Mac ישן יותר עם מעבד Intel | הקובץ שנגמר ב-`x64.dmg` |
 | Windows (רוב המחשבים) | הקובץ שנגמר ב-`x64-setup.exe` |
+| Windows במחשב עם מעבד ARM (למשל Surface עם Snapdragon) | הקובץ שנגמר ב-`arm64-setup.exe` |
 | Linux | הקובץ שנגמר ב-`.AppImage` |
 
 לא בטוחים איזה Mac יש לכם? לוחצים על התפוח בפינה של המסך ← "אודות Mac הזה". אם כתוב Apple M משהו, זה מעבד Apple.
@@ -109,7 +110,7 @@ The app is in Hebrew by default. Switch to English in **Settings → Appearance 
 
 Also: search a whole account by name, share a file with a link in one click, and a transfers list where you can pause, resume or cancel. A normal copy never overwrites a file that already exists.
 
-**Download:** go to [Releases](https://github.com/shalom202770/reclone-pro-rust/releases) and pick the file for your computer: `aarch64.dmg` for a Mac with an Apple chip (M1 or later), `x64.dmg` for an older Intel Mac, `x64-setup.exe` for Windows, `.AppImage` for Linux.
+**Download:** go to [Releases](https://github.com/shalom202770/reclone-pro-rust/releases) and pick the file for your computer: `aarch64.dmg` for a Mac with an Apple chip (M1 or later), `x64.dmg` for an older Intel Mac, `x64-setup.exe` for Windows, `arm64-setup.exe` for Windows on ARM, `.AppImage` or `.deb` for Linux.
 
 **First start on a Mac:** macOS may block the app the first time, because it is not registered with Apple yet. Open it once and close the message, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Only needed once.
 

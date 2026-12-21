@@ -1,4 +1,4 @@
-# Reclone Pro Rust 1.0.7 — 2026-12-XX
+# Reclone Pro Rust 1.0.7 — 2026-12-21
 
 <div dir="rtl">
 
@@ -26,16 +26,15 @@
 
 ### קבצים
 
-<!-- למלא את שמות הקבצים המדויקים אחרי הבנייה -->
 | מערכת | קובץ |
 |---|---|
-| macOS, Apple Silicon | `…_aarch64.dmg` |
-| macOS, Intel | `…_x64.dmg` |
-| Windows, x64 | `…_x64-setup.exe` |
-| Windows, ARM | `…_arm64-setup.exe` |
-| Linux, x64 | `….AppImage`, `….deb` |
+| macOS, מעבד Apple (M1 ומעלה) | `Reclone.Pro.Rust_1.0.7_aarch64.dmg` |
+| macOS, מעבד Intel | `Reclone.Pro.Rust_1.0.7_x64.dmg` |
+| Windows (רוב המחשבים) | `Reclone.Pro.Rust_1.0.7_x64-setup.exe` |
+| Windows במעבד ARM | `Reclone.Pro.Rust_1.0.7_arm64-setup.exe` |
+| Linux | `Reclone.Pro.Rust_1.0.7_amd64.AppImage` או `Reclone.Pro.Rust_1.0.7_amd64.deb` |
 
-קובצי ה-`.sig` וה-`latest.json` משמשים את מנגנון העדכונים, ולא צריך אותם להתקנה. טביעות האצבע (SHA-256) של כל הקבצים נמצאות ב-`SHA256SUMS.txt`.
+קובצי ה-`.sig`, ה-`.app.tar.gz` וה-`latest.json` משמשים את מנגנון העדכונים, ולא צריך אותם להתקנה. טביעות האצבע (SHA-256) של כל הקבצים נמצאות ב-`SHA256SUMS.txt`.
 
 </div>
 
@@ -67,13 +66,12 @@ It installs as **Reclone Pro Rust**, so it can sit next to the Electron edition.
 
 ### Files
 
-<!-- fill in the exact file names after the CI build -->
 | System | File |
 |---|---|
-| macOS, Apple Silicon | `…_aarch64.dmg` |
-| macOS, Intel | `…_x64.dmg` |
-| Windows, x64 | `…_x64-setup.exe` |
-| Windows, ARM | `…_arm64-setup.exe` |
-| Linux, x64 | `….AppImage`, `….deb` |
+| macOS, Apple Silicon (M1 or later) | `Reclone.Pro.Rust_1.0.7_aarch64.dmg` |
+| macOS, Intel | `Reclone.Pro.Rust_1.0.7_x64.dmg` |
+| Windows, x64 (most PCs) | `Reclone.Pro.Rust_1.0.7_x64-setup.exe` |
+| Windows, ARM | `Reclone.Pro.Rust_1.0.7_arm64-setup.exe` |
+| Linux, x64 | `Reclone.Pro.Rust_1.0.7_amd64.AppImage` or `Reclone.Pro.Rust_1.0.7_amd64.deb` |
 
-The `.sig` files and `latest.json` are for the built-in updater; you do not need them to install. SHA-256 checksums of every file are in `SHA256SUMS.txt`.
+The `.sig` and `.app.tar.gz` files and `latest.json` are for the built-in updater; you do not need them to install. SHA-256 checksums of every file are in `SHA256SUMS.txt`.
