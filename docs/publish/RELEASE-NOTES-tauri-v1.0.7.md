@@ -1,0 +1,79 @@
+# Reclone Pro Rust 1.0.7 — 2026-12-XX
+
+<div dir="rtl">
+
+הגרסה הראשונה של Reclone Pro במהדורת Rust + Tauri. הממשק והיכולות כמו בגרסה 1.0.7 של Electron, והמנוע מתחת נכתב מחדש ב-Rust. מהדורת Electron נשארת וממשיכה לקבל גרסאות משלה.
+
+האפליקציה מותקנת בשם **Reclone Pro Rust**, כך שאפשר להחזיק אותה ליד מהדורת Electron. שתיהן משתמשות באותם חשבונות rclone, וההגדרות של כל אחת נפרדות. העדכונים מגיעים רק מהמאגר הזה: מהדורה אחת אף פעם לא מתקינה את השנייה.
+
+### מה שונה לעומת Electron
+
+- ממשק מלא באנגלית: כשבוחרים English בהגדרות, כל החלון מתהפך (הסרגל הצדדי משמאל, הטקסט משמאל לימין), וגם הודעות השגיאה וההתראות של המנוע עוברות לאנגלית.
+- השהיית העברה עובדת עכשיו גם ב-Windows.
+- העברה של כמה פריטים לתיקייה לא דורסת פריט קיים עם אותו שם. היא נעצרת ואומרת איזה שם תפוס.
+- מחיקה של תיקיית הבית, של שורש כונן או של חשבון ענן שלם נחסמת.
+- מפתחות וסיסמאות לא נכתבים ליומן כשמוסיפים חשבון.
+- טביעת אצבע (checksum) עובדת גם על קבצים בענן.
+- כותרות ההתראות פשוטות, בלי סמלים.
+- הורדה קטנה בהרבה: האפליקציה משתמשת ברכיב התצוגה של המערכת במקום לצרף עותק משלה של Chromium.
+
+### ידוע
+
+- ב-Mac הגרסה עדיין לא חתומה על ידי Apple, ובפתיחה הראשונה צריך לאשר אותה: הגדרות המערכת ← פרטיות ואבטחה ← "פתח בכל זאת" (הפירוט ב-README).
+- חיפוש, סנכרון וכללים אוטומטיים נבדקו על תיקיות במחשב, ועוד לא על כל ספקי הענן.
+- עדיין אי אפשר לערוך חשבון קיים מתוך האפליקציה.
+- ביטול גרירה עם Escape מעל תיקייה מעתיק את הקבצים לשם ב-macOS וב-Windows.
+
+### קבצים
+
+<!-- למלא את שמות הקבצים המדויקים אחרי הבנייה -->
+| מערכת | קובץ |
+|---|---|
+| macOS, Apple Silicon | `…_aarch64.dmg` |
+| macOS, Intel | `…_x64.dmg` |
+| Windows, x64 | `…_x64-setup.exe` |
+| Windows, ARM | `…_arm64-setup.exe` |
+| Linux, x64 | `….AppImage`, `….deb` |
+
+קובצי ה-`.sig` וה-`latest.json` משמשים את מנגנון העדכונים, ולא צריך אותם להתקנה. טביעות האצבע (SHA-256) של כל הקבצים נמצאות ב-`SHA256SUMS.txt`.
+
+</div>
+
+---
+
+## English
+
+First release of the Rust + Tauri edition of Reclone Pro. Same interface and features as Reclone Pro 1.0.7 (Electron); the engine underneath is rewritten in Rust. The Electron edition is not replaced and keeps getting its own releases.
+
+It installs as **Reclone Pro Rust**, so it can sit next to the Electron edition. Both use the same rclone accounts; their app settings are separate. Updates come only from this repository: neither edition ever installs the other.
+
+### Changed compared with the Electron edition
+
+- A full English interface: choosing English in Settings flips the whole window (sidebar on the left, text left to right), and the engine's error messages and notifications switch to English too.
+- Pausing a transfer works on Windows.
+- Moving several items into a folder no longer replaces an item with the same name; it stops and says which name is taken.
+- Deleting your home folder, a drive root or a whole cloud account is refused.
+- Client secrets and tokens are not written to the log when an account is added.
+- Checksums also work for cloud files.
+- Notifications use plain titles.
+- A much smaller download: the app uses the system's web view instead of shipping its own copy of Chromium.
+
+### Known issues
+
+- The macOS build is not signed or notarized by Apple. On first start use System Settings → Privacy & Security → Open Anyway (steps in the README).
+- Search, sync and automatic rules were tested on local folders, not yet on every cloud provider.
+- An existing account cannot be edited in the app yet.
+- Cancelling a drag with Escape over a folder copies the files there on macOS and Windows.
+
+### Files
+
+<!-- fill in the exact file names after the CI build -->
+| System | File |
+|---|---|
+| macOS, Apple Silicon | `…_aarch64.dmg` |
+| macOS, Intel | `…_x64.dmg` |
+| Windows, x64 | `…_x64-setup.exe` |
+| Windows, ARM | `…_arm64-setup.exe` |
+| Linux, x64 | `….AppImage`, `….deb` |
+
+The `.sig` files and `latest.json` are for the built-in updater; you do not need them to install. SHA-256 checksums of every file are in `SHA256SUMS.txt`.
