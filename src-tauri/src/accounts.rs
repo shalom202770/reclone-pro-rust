@@ -24,13 +24,6 @@ fn valid_remote_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('-') && name.len() < 200 && !name.contains([':', '[', ']', '\n', '\r', '/', '\\'])
 }
 
-fn open_url(core: &Core, url: &str) {
-    use tauri_plugin_opener::OpenerExt;
-    if url.starts_with("https://") || url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:") {
-        let _ = core.app.opener().open_url(url, None::<&str>);
-    }
-}
-
 /// The first sign-in address rclone prints (Google, Microsoft, Dropbox, or its own local helper page).
 fn oauth_url(text: &str) -> Option<String> {
     text.split_whitespace().find_map(|w| {
@@ -42,24 +35,27 @@ fn oauth_url(text: &str) -> Option<String> {
     })
 }
 
-/// Run an rclone sign-in command: the address it prints is opened in the browser once; ends with its exit code.
-async fn run_with_sign_in(core: &Core, args: Vec<String>, timeout: Duration, local_only: bool) -> Result<(), String> {
+/// Run an rclone sign-in command; ends with its exit code.
+/// rclone opens the sign-in page in the browser by itself (`config create/reconnect` have no option to stop it), so the
+/// app must not open it again: two pages share one local sign-in listener, and the one that reaches it without a code
+/// ends the sign-in ("No code returned by remote server"). The address is only written to the log, once, in case the
+/// browser did not open.
+async fn run_with_sign_in(core: &Core, args: Vec<String>, timeout: Duration) -> Result<(), String> {
     let mut cmd = core.rclone.command(&args);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| {
         core.logs.error(tr!("שגיאת הרצה: {e}", "Could not run: {e}"));
         e.to_string()
     })?;
-    let opened = Arc::new(Mutex::new(false));
+    let logged = Arc::new(Mutex::new(false));
     let mut tasks = Vec::new();
     let streams: Vec<Box<dyn AsyncRead + Unpin + Send>> = [child.stdout.take().map(|s| Box::new(s) as Box<dyn AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as Box<_>)]
         .into_iter()
         .flatten()
         .collect();
     for stream in streams {
-        let opened = opened.clone();
+        let logged = logged.clone();
         let logs = core.logs.clone();
-        let app = core.app.clone();
         tasks.push(tauri::async_runtime::spawn(async move {
             let mut lines = BufReader::new(stream).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -68,17 +64,10 @@ async fn run_with_sign_in(core: &Core, args: Vec<String>, timeout: Duration, loc
                     logs.info(format!("[Rclone Auth] {t}"));
                 }
                 if let Some(url) = oauth_url(t) {
-                    if local_only && !(url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:")) {
-                        continue;
-                    }
-                    let mut o = opened.lock().await;
+                    let mut o = logged.lock().await;
                     if !*o {
                         *o = true;
-                        logs.info(tr!("פותח דפדפן לאימות OAuth: {url}", "Opening the browser to sign in: {url}"));
-                        use tauri::Manager;
-                        if let Some(core) = app.try_state::<Arc<Core>>() {
-                            open_url(&core, &url);
-                        }
+                        logs.info(tr!("אם הדפדפן לא נפתח, פתחו את הקישור הזה: {url}", "If the browser did not open, go to: {url}"));
                     }
                 }
             }
@@ -124,7 +113,7 @@ pub async fn create_remote(core: &Core, name: &str, kind: &str, params: serde_js
         // the log shows the command without any secret
         let shown: Vec<String> = args.iter().map(|a| if a.starts_with("client_secret=") || a.starts_with("token=") || a.starts_with("pass") { "•••".to_string() } else { a.clone() }).collect();
         core.logs.command(show_args(&core.rclone.path(), &shown));
-        match run_with_sign_in(core, args, Duration::from_secs(10 * 60), false).await {
+        match run_with_sign_in(core, args, Duration::from_secs(10 * 60)).await {
             Ok(()) => {
                 core.logs.info(tr!("החשבון \"{name}\" נוצר בהצלחה", "Account \"{name}\" added"));
                 engine_config_changed(core).await;
@@ -191,7 +180,7 @@ pub async fn update_remote_key(core: &Core, name: &str, client_id: &str, client_
     let update = |id: &str, secret: &str| vec!["config".to_string(), "update".into(), name.into(), format!("client_id={id}"), format!("client_secret={secret}"), "--non-interactive".into()];
     core.rclone.run(&update(client_id, client_secret), Duration::from_secs(60)).await?;
     let reconnect = vec!["config".to_string(), "reconnect".into(), format!("{name}:"), "--auto-confirm".into()];
-    if let Err(e) = run_with_sign_in(core, reconnect, Duration::from_secs(5 * 60), true).await {
+    if let Err(e) = run_with_sign_in(core, reconnect, Duration::from_secs(5 * 60)).await {
         let _ = core.rclone.run(&update(&old_id, &old_secret), Duration::from_secs(60)).await;
         core.logs.error(tr!("החלפת המפתח נכשלה, הוחזר המפתח הקודם לחשבון [{name}]", "Replacing the key failed; the previous key of [{name}] was restored"));
         return Err(e);
