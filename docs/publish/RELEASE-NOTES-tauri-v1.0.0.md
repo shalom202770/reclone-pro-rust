@@ -1,8 +1,8 @@
-# Reclone Pro Rust 1.0.7 — 2026-12-21
+# Reclone Pro Rust 1.0.0 — 2026-12-21
 
 <div dir="rtl">
 
-הגרסה הראשונה של Reclone Pro במהדורת Rust + Tauri. הממשק והיכולות כמו בגרסה 1.0.7 של Electron, והמנוע מתחת נכתב מחדש ב-Rust. מהדורת Electron נשארת וממשיכה לקבל גרסאות משלה.
+הגרסה הראשונה של Reclone Pro במהדורת Rust + Tauri. הממשק והיכולות כמו בגרסה 1.0.7 של Electron, והמנוע מתחת נכתב מחדש ב-Rust. מהדורת Electron נשארת וממשיכה לקבל גרסאות משלה. למהדורת Rust יש מספור משלה, שמתחיל כאן ב-1.0.0.
 
 האפליקציה מותקנת בשם **Reclone Pro Rust**, כך שאפשר להחזיק אותה ליד מהדורת Electron. שתיהן משתמשות באותם חשבונות rclone, וההגדרות של כל אחת נפרדות. העדכונים מגיעים רק מהמאגר הזה: מהדורה אחת אף פעם לא מתקינה את השנייה.
 
@@ -28,11 +28,11 @@
 
 | מערכת | קובץ |
 |---|---|
-| macOS, מעבד Apple (M1 ומעלה) | `Reclone.Pro.Rust_1.0.7_aarch64.dmg` |
-| macOS, מעבד Intel | `Reclone.Pro.Rust_1.0.7_x64.dmg` |
-| Windows (רוב המחשבים) | `Reclone.Pro.Rust_1.0.7_x64-setup.exe` |
-| Windows במעבד ARM | `Reclone.Pro.Rust_1.0.7_arm64-setup.exe` |
-| Linux | `Reclone.Pro.Rust_1.0.7_amd64.AppImage` או `Reclone.Pro.Rust_1.0.7_amd64.deb` |
+| macOS, מעבד Apple (M1 ומעלה) | `Reclone.Pro.Rust_1.0.0_aarch64.dmg` |
+| macOS, מעבד Intel | `Reclone.Pro.Rust_1.0.0_x64.dmg` |
+| Windows (רוב המחשבים) | `Reclone.Pro.Rust_1.0.0_x64-setup.exe` |
+| Windows במעבד ARM | `Reclone.Pro.Rust_1.0.0_arm64-setup.exe` |
+| Linux | `Reclone.Pro.Rust_1.0.0_amd64.AppImage` או `Reclone.Pro.Rust_1.0.0_amd64.deb` |
 
 קובצי ה-`.sig`, ה-`.app.tar.gz` וה-`latest.json` משמשים את מנגנון העדכונים, ולא צריך אותם להתקנה. טביעות האצבע (SHA-256) של כל הקבצים נמצאות ב-`SHA256SUMS.txt`.
 
@@ -42,7 +42,7 @@
 
 ## English
 
-First release of the Rust + Tauri edition of Reclone Pro. Same interface and features as Reclone Pro 1.0.7 (Electron); the engine underneath is rewritten in Rust. The Electron edition is not replaced and keeps getting its own releases.
+First release of the Rust + Tauri edition of Reclone Pro. Same interface and features as Reclone Pro 1.0.7 (Electron); the engine underneath is rewritten in Rust. The Electron edition is not replaced and keeps getting its own releases. The Rust edition is numbered on its own, starting here at 1.0.0.
 
 It installs as **Reclone Pro Rust**, so it can sit next to the Electron edition. Both use the same rclone accounts; their app settings are separate. Updates come only from this repository: neither edition ever installs the other.
 
@@ -68,10 +68,10 @@ It installs as **Reclone Pro Rust**, so it can sit next to the Electron edition.
 
 | System | File |
 |---|---|
-| macOS, Apple Silicon (M1 or later) | `Reclone.Pro.Rust_1.0.7_aarch64.dmg` |
-| macOS, Intel | `Reclone.Pro.Rust_1.0.7_x64.dmg` |
-| Windows, x64 (most PCs) | `Reclone.Pro.Rust_1.0.7_x64-setup.exe` |
-| Windows, ARM | `Reclone.Pro.Rust_1.0.7_arm64-setup.exe` |
-| Linux, x64 | `Reclone.Pro.Rust_1.0.7_amd64.AppImage` or `Reclone.Pro.Rust_1.0.7_amd64.deb` |
+| macOS, Apple Silicon (M1 or later) | `Reclone.Pro.Rust_1.0.0_aarch64.dmg` |
+| macOS, Intel | `Reclone.Pro.Rust_1.0.0_x64.dmg` |
+| Windows, x64 (most PCs) | `Reclone.Pro.Rust_1.0.0_x64-setup.exe` |
+| Windows, ARM | `Reclone.Pro.Rust_1.0.0_arm64-setup.exe` |
+| Linux, x64 | `Reclone.Pro.Rust_1.0.0_amd64.AppImage` or `Reclone.Pro.Rust_1.0.0_amd64.deb` |
 
 The `.sig` and `.app.tar.gz` files and `latest.json` are for the built-in updater; you do not need them to install. SHA-256 checksums of every file are in `SHA256SUMS.txt`.

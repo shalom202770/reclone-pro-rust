@@ -1,5 +1,5 @@
 # Builds Reclone Pro Rust for every system and puts the files in a DRAFT release, which is published by hand after
-# a check. Runs on a tag like tauri-v1.0.7, or from the Actions tab.
+# a check. Runs on a tag like tauri-v1.0.0, or from the Actions tab.
 #
 # Needs two repository secrets (Settings → Secrets and variables → Actions), set by the owner:
 #   TAURI_SIGNING_PRIVATE_KEY           the minisign private key (the file ~/.tauri/reclone-pro.key)
