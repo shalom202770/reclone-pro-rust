@@ -172,21 +172,21 @@ pub fn eta_hebrew(secs: Option<f64>) -> String {
     let Some(secs) = secs.filter(|s| s.is_finite() && *s >= 0.0) else { return "--".into() };
     let s = secs.round() as u64;
     if s == 0 {
-        return "פחות מדקה".into();
+        return tr!("פחות מדקה", "less than a minute");
     }
     if s < 60 {
-        return format!("{s} שניות");
+        return tr!("{s} שניות", "{s} sec");
     }
     let mins = s / 60;
     if mins < 60 {
-        return format!("{mins} דקות");
+        return tr!("{mins} דקות", "{mins} min");
     }
     let (hours, rem) = (mins / 60, mins % 60);
-    let hour_text = if hours == 1 { "שעה אחת".to_string() } else { format!("{hours} שעות") };
+    let hour_text = if hours == 1 { tr!("שעה אחת", "1 hr") } else { tr!("{hours} שעות", "{hours} hr") };
     if rem == 0 {
         hour_text
     } else {
-        format!("{hour_text} ו-{rem} דקות")
+        tr!("{hour_text} ו-{rem} דקות", "{hour_text} {rem} min")
     }
 }
 
@@ -204,41 +204,41 @@ pub fn permission_error(target: &Path, err: &std::io::Error) -> String {
     let name = base_name(target);
     if denied {
         if cfg!(target_os = "macos") {
-            return format!("שגיאת הרשאות macOS: אין גישה לקובץ או לתיקייה \"{name}\". יש לאפשר הרשאת \"גישה מלאה לדיסק\" (Full Disk Access) או \"קבצים ותיקיות\" עבור Reclone Pro בהגדרות המערכת (System Settings > Privacy & Security).");
+            return tr!("שגיאת הרשאות macOS: אין גישה לקובץ או לתיקייה \"{name}\". יש לאפשר הרשאת \"גישה מלאה לדיסק\" (Full Disk Access) או \"קבצים ותיקיות\" עבור Reclone Pro בהגדרות המערכת (System Settings > Privacy & Security).", "macOS did not allow access to \"{name}\". Allow Full Disk Access (or Files and Folders) for Reclone Pro Rust in System Settings > Privacy & Security.");
         }
         if cfg!(windows) {
-            return format!("שגיאת הרשאות גישה ב-Windows: אין גישה לקובץ/תיקייה \"{name}\". ייתכן שנדרשות הרשאות מנהל מערכת (Administrator).");
+            return tr!("שגיאת הרשאות גישה ב-Windows: אין גישה לקובץ/תיקייה \"{name}\". ייתכן שנדרשות הרשאות מנהל מערכת (Administrator).", "Windows did not allow access to \"{name}\". It may need administrator rights.");
         }
-        return format!("שגיאת הרשאות מערכת (Permission Denied): אין הרשאה לקרוא או לכתוב בנתיב: {}", target.display());
+        return tr!("שגיאת הרשאות מערכת (Permission Denied): אין הרשאה לקרוא או לכתוב בנתיב: {}", "Permission denied: {}", target.display());
     }
-    format!("שגיאה בגישה לנתיב \"{name}\": {err}")
+    tr!("שגיאה בגישה לנתיב \"{name}\": {err}", "Could not open \"{name}\": {err}")
 }
 
 /// rclone's last error line of a failed transfer → a sentence for the user.
 pub fn rclone_error(raw: &str, task_name: &str, dst_remote: &str) -> String {
     let err = raw.trim();
     if err.is_empty() {
-        return format!("העברת \"{task_name}\" נכשלה (שגיאה לא מוגדרת)");
+        return tr!("העברת \"{task_name}\" נכשלה (שגיאה לא מוגדרת)", "\"{task_name}\" failed (no error message)");
     }
     let lower = err.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
     if has(&["permission denied", "operation not permitted", "access is denied"]) {
         if cfg!(target_os = "macos") {
-            return format!("שגיאת הרשאות macOS: נדחתה הגישה עבור \"{task_name}\". יש לאפשר הרשאת Full Disk Access בהגדרות הפרטיות והאבטחה של macOS.");
+            return tr!("שגיאת הרשאות macOS: נדחתה הגישה עבור \"{task_name}\". יש לאפשר הרשאת Full Disk Access בהגדרות הפרטיות והאבטחה של macOS.", "macOS denied access to \"{task_name}\". Allow Full Disk Access in System Settings > Privacy & Security.");
         }
-        return format!("שגיאת הרשאות מערכת: נדחתה הגישה לקובץ או לתיקייה \"{task_name}\".");
+        return tr!("שגיאת הרשאות מערכת: נדחתה הגישה לקובץ או לתיקייה \"{task_name}\".", "Permission denied for \"{task_name}\".");
     }
     if has(&["directory not found", "no such file or directory", "cannot find the path"]) {
-        return format!("הקובץ או התיקייה המקוריים אינם קיימים או שהועברו ({task_name})");
+        return tr!("הקובץ או התיקייה המקוריים אינם קיימים או שהועברו ({task_name})", "The source no longer exists or was moved ({task_name})");
     }
     if has(&["quotaexceeded", "quota exceeded", "storage full"]) {
-        return format!("נפח האחסון בענן מלא או שחרגת ממכסת ההעלאה של החשבון ({dst_remote})");
+        return tr!("נפח האחסון בענן מלא או שחרגת ממכסת ההעלאה של החשבון ({dst_remote})", "The cloud storage is full, or the upload quota of {dst_remote} was reached");
     }
     if has(&["ratelimit", "rate limit", "user rate limit"]) {
-        return format!("חרגת ממגבלת בקשות ההעלאה של ספק הענן ({dst_remote}). נסה שוב בעוד מספר דקות.");
+        return tr!("חרגת ממגבלת בקשות ההעלאה של ספק הענן ({dst_remote}). נסה שוב בעוד מספר דקות.", "The provider is limiting requests ({dst_remote}). Try again in a few minutes.");
     }
     if has(&["invalid_grant", "token expired", "authentication failed"]) {
-        return format!("פג תוקף החיבור לחשבון הענן ({dst_remote}). יש להתחבר מחדש במסך ניהול חשבונות.");
+        return tr!("פג תוקף החיבור לחשבון הענן ({dst_remote}). יש להתחבר מחדש במסך ניהול חשבונות.", "The sign-in to {dst_remote} has expired. Sign in again in Settings > Accounts.");
     }
     let mut cleaned = err.to_string();
     for prefix in ["ERROR :", "ERROR:", "ERROR  :"] {
@@ -252,7 +252,7 @@ pub fn rclone_error(raw: &str, task_name: &str, dst_remote: &str) -> String {
             cleaned = cleaned[p.len()..].trim_start().to_string();
         }
     }
-    format!("העברת \"{task_name}\" נכשלה: {cleaned}")
+    tr!("העברת \"{task_name}\" נכשלה: {cleaned}", "\"{task_name}\" failed: {cleaned}")
 }
 
 /// Last meaningful line of a failed command's stderr (port of `friendlyExecError`).

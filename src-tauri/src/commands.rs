@@ -326,3 +326,9 @@ pub async fn find_duplicates(dir_path: String, remote: Option<String>) -> Result
 pub fn shift_down() -> bool {
     crate::system::shift_down()
 }
+
+/// The interface language ("he" / "en"): the engine's own messages follow it.
+#[tauri::command]
+pub fn set_language(lang: String) {
+    crate::i18n::set_english(lang == "en");
+}

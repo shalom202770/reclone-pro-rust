@@ -1,6 +1,8 @@
 //! Reclone Pro — Rust + Tauri edition. Implements the same `Backend` contract as `electron/preload.ts`
 //! (see `src/types/backend.ts` and `TAURI_MIGRATION.md`).
 
+#[macro_use]
+mod i18n;
 mod accounts;
 mod browse;
 mod bwlimit;
@@ -142,6 +144,7 @@ pub fn run() {
             commands::get_file_metadata,
             commands::find_duplicates,
             commands::shift_down,
+            commands::set_language,
         ])
         .on_page_load(selftest::on_page_load)
         .build(tauri::generate_context!())

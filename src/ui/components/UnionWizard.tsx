@@ -74,7 +74,7 @@ export const UnionWizard = ({ remotes, onClose, onCreated, onOpenAccounts, onToa
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" dir="rtl" onMouseDown={() => !busy && onClose()}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" onMouseDown={() => !busy && onClose()}>
       <div
         role="dialog"
         aria-label={t('uiTools.unionTitle')}

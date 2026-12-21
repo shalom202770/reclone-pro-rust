@@ -23,7 +23,7 @@ fn name_of(p: &Path) -> String {
 }
 
 pub async fn pick_files(app: AppHandle) -> Vec<PickedItem> {
-    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_title("בחר קבצים להעלאה (Select Files to Upload)").blocking_pick_files())
+    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_title(tr!("בחר קבצים להעלאה", "Choose files to upload")).blocking_pick_files())
         .await
         .ok()
         .flatten()
@@ -36,7 +36,7 @@ pub async fn pick_files(app: AppHandle) -> Vec<PickedItem> {
 }
 
 pub async fn pick_folder(app: AppHandle) -> Option<PickedItem> {
-    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_title("בחר תיקייה להעלאה (Select Folder to Upload)").blocking_pick_folder()).await.ok().flatten()?;
+    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_title(tr!("בחר תיקייה להעלאה", "Choose a folder to upload")).blocking_pick_folder()).await.ok().flatten()?;
     let p = picked.into_path().ok()?;
     Some(PickedItem { name: name_of(&p), path: p.to_string_lossy().into_owned(), size: 0.0, is_dir: true })
 }

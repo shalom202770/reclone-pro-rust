@@ -135,7 +135,7 @@ export const GoogleKeyWizard = ({ driveAccounts, existingNames, onClose, onDone,
   const titles = [t('uiKey.s1'), t('uiKey.s2'), t('uiKey.s3'), t('uiKey.s4'), t('uiKey.s5')];
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-scrim/60 backdrop-blur-sm" dir="rtl" onMouseDown={() => !busy && onClose()}>
+    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-scrim/60 backdrop-blur-sm" onMouseDown={() => !busy && onClose()}>
       <div role="dialog" aria-label={t('uiKey.title')} onMouseDown={(e) => e.stopPropagation()}
         className="flex max-h-[88vh] w-[560px] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-white/10 bg-modal/95 text-zinc-200 shadow-2xl backdrop-blur-xl">
         <div className="flex items-start gap-3 border-b border-white/[0.08] p-5">
@@ -152,11 +152,11 @@ export const GoogleKeyWizard = ({ driveAccounts, existingNames, onClose, onDone,
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{body()}</div>
         <div className="flex items-center gap-2 border-t border-white/[0.08] p-4">
           {step < TOTAL ? (
-            <button onClick={() => setStep((s) => s + 1)} className="flex items-center gap-2 rounded-md bg-sky-500/90 px-4 py-1.5 text-[13px] text-onaccent hover:bg-sky-500">{t('uiKey.next')}<ArrowLeft size={14} /></button>
+            <button onClick={() => setStep((s) => s + 1)} className="flex items-center gap-2 rounded-md bg-sky-500/90 px-4 py-1.5 text-[13px] text-onaccent hover:bg-sky-500">{t('uiKey.next')}<ArrowLeft size={14} className="ltr:-scale-x-100" /></button>
           ) : (
             <button onClick={connect} disabled={!canConnect} className="flex items-center gap-2 rounded-md bg-sky-500/90 px-4 py-1.5 text-[13px] text-onaccent hover:bg-sky-500 disabled:opacity-40">{busy && <Loader2 size={14} className="animate-spin" />}{t('uiKey.connect')}</button>
           )}
-          {step > 1 && <button onClick={() => setStep((s) => s - 1)} disabled={busy} className="flex items-center gap-2 rounded-md px-3.5 py-1.5 text-[13px] text-zinc-300 hover:bg-white/[0.07]"><ArrowRight size={14} />{t('uiKey.back')}</button>}
+          {step > 1 && <button onClick={() => setStep((s) => s - 1)} disabled={busy} className="flex items-center gap-2 rounded-md px-3.5 py-1.5 text-[13px] text-zinc-300 hover:bg-white/[0.07]"><ArrowRight size={14} className="ltr:-scale-x-100" />{t('uiKey.back')}</button>}
         </div>
       </div>
     </div>

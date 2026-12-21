@@ -18,7 +18,7 @@ const Shell = ({ title, width = 520, onClose, children, footer }: {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" dir="rtl" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" onMouseDown={onClose}>
       <div
         role="dialog" aria-label={title} onMouseDown={(e) => e.stopPropagation()} style={{ width }}
         className="flex max-h-[86vh] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-white/10 bg-modal/95 text-zinc-200 shadow-2xl backdrop-blur-xl"

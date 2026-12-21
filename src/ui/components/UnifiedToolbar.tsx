@@ -48,9 +48,9 @@ export const UnifiedToolbar = (p: ToolbarProps) => {
   return (
     <div className="mac-no-drag flex h-full items-center gap-3 overflow-x-auto px-3 [scrollbar-width:none]">
       <div className="flex shrink-0 items-center gap-1">
-        {/* RTL: "back" points right */}
-        <IconBtn title={t('browser.back')} onClick={p.onBack} disabled={!p.canBack}><ArrowRight size={sz} strokeWidth={1.5} /></IconBtn>
-        <IconBtn title={t('browser.forward')} onClick={p.onForward} disabled={!p.canForward}><ArrowLeft size={sz} strokeWidth={1.5} /></IconBtn>
+        {/* "back" points right in Hebrew and left in English (mirrored by ltr:) */}
+        <IconBtn title={t('browser.back')} onClick={p.onBack} disabled={!p.canBack}><ArrowRight size={sz} strokeWidth={1.5} className="ltr:-scale-x-100" /></IconBtn>
+        <IconBtn title={t('browser.forward')} onClick={p.onForward} disabled={!p.canForward}><ArrowLeft size={sz} strokeWidth={1.5} className="ltr:-scale-x-100" /></IconBtn>
         <IconBtn title={t('browser.up')} onClick={p.onUp} disabled={!p.canUp}><ArrowUp size={sz} strokeWidth={1.5} /></IconBtn>
         <IconBtn title={t('browser.home')} onClick={p.onHome}><Home size={sz} strokeWidth={1.5} /></IconBtn>
       </div>

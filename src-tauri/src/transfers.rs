@@ -137,15 +137,15 @@ impl Transfers {
             use tauri_plugin_notification::NotificationExt;
             let (title, body) = match u.status {
                 Some("completed") => (
-                    "ההעברה הושלמה",
-                    u.task_name.as_ref().map(|n| format!("העברת \"{n}\" הסתיימה בהצלחה")).unwrap_or_else(|| "משימת ההעברה הושלמה בהצלחה".into()),
+                    tr!("ההעברה הושלמה", "Transfer finished"),
+                    u.task_name.as_ref().map(|n| tr!("העברת \"{n}\" הסתיימה בהצלחה", "\"{n}\" was transferred")).unwrap_or_else(|| tr!("ההעברה הסתיימה בהצלחה", "The transfer finished")),
                 ),
                 Some("failed") => (
-                    "ההעברה נכשלה",
+                    tr!("ההעברה נכשלה", "Transfer failed"),
                     u.task_name
                         .as_ref()
-                        .map(|n| format!("העברת \"{n}\" נכשלה: {}", u.error.as_deref().unwrap_or("שגיאה")))
-                        .unwrap_or_else(|| "משימת ההעברה נכשלה".into()),
+                        .map(|n| tr!("העברת \"{n}\" נכשלה: {}", "\"{n}\" failed: {}", u.error.clone().unwrap_or_else(|| tr!("שגיאה", "error"))))
+                        .unwrap_or_else(|| tr!("ההעברה נכשלה", "The transfer failed")),
                 ),
                 _ => return,
             };
@@ -167,9 +167,9 @@ impl Transfers {
     }
 
     pub fn start(self: &Arc<Self>, task: TransferTask, settings: TransferSettings) {
-        self.logs.command(format!("התחלת העברה: {} מ-[{}:{}] ל-[{}:{}]", task.name, task.src_remote, task.src_path, task.dst_remote, task.dst_path));
+        self.logs.command(tr!("התחלת העברה: {} מ-[{}:{}] ל-[{}:{}]", "Transfer started: {} from [{}:{}] to [{}:{}]", task.name, task.src_remote, task.src_path, task.dst_remote, task.dst_path));
         if !self.rclone.detected() {
-            return self.fail(&task, "לא ניתן לבצע העברה ללא מנוע Rclone פעיל במערכת.".into());
+            return self.fail(&task, tr!("לא ניתן לבצע העברה ללא מנוע Rclone פעיל במערכת.", "rclone is not available, so nothing can be transferred."));
         }
         let src_local = is_local_remote(&task.src_remote);
         let dst_local = is_local_remote(&task.dst_remote);
@@ -179,7 +179,7 @@ impl Transfers {
         // 1. local source must exist and be readable
         if src_local {
             if !src_path.exists() {
-                return self.fail(&task, format!("הקובץ או התיקייה המקומיים לא נמצאו בנתיב: {}", src_path.display()));
+                return self.fail(&task, tr!("הקובץ או התיקייה המקומיים לא נמצאו בנתיב: {}", "Not found on this computer: {}", src_path.display()));
             }
             let readable = if src_path.is_dir() { std::fs::read_dir(&src_path).map(|_| ()) } else { std::fs::File::open(&src_path).map(|_| ()) };
             if let Err(e) = readable {
@@ -235,10 +235,10 @@ impl Transfers {
         };
         // never anything but these five
         if !matches!(op.as_str(), "copy" | "copyto" | "move" | "moveto" | "sync") {
-            return self.fail(&task, format!("פעולה לא מוכרת: {op}"));
+            return self.fail(&task, tr!("פעולה לא מוכרת: {op}", "Unknown operation: {op}"));
         }
         if op == "sync" && task.sync_mode != Some(crate::types::SyncMode::Mirror) {
-            return self.fail(&task, "סנכרון מראה מותר רק אחרי תצוגה מקדימה שאושרה".into());
+            return self.fail(&task, tr!("סנכרון מראה מותר רק אחרי תצוגה מקדימה שאושרה", "A mirror sync runs only after an approved preview"));
         }
 
         let endpoint = |local: bool, remote: &str, p: &PathBuf| -> String {
@@ -280,13 +280,13 @@ impl Transfers {
         } else {
             args.extend(crate::paths::filter_args(task.filters.as_ref()));
         }
-        self.logs.command(format!("הפעלת פקודה: {}", show_args(&self.rclone.path(), &args)));
+        self.logs.command(tr!("הפעלת פקודה: {}", "Running: {}", show_args(&self.rclone.path(), &args)));
 
         let mut cmd = self.rclone.command(&args);
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = match cmd.spawn() {
             Ok(c) => c,
-            Err(e) => return self.fail(&task, format!("שגיאת תהליך: {}", permission_error(&src_path, &e))),
+            Err(e) => return self.fail(&task, tr!("שגיאת תהליך: {}", "Process error: {}", permission_error(&src_path, &e))),
         };
         let cancelled = Arc::new(AtomicBool::new(false));
         if let Ok(mut a) = self.active.lock() {
@@ -320,7 +320,7 @@ impl Transfers {
             }
             match status {
                 Ok(s) if s.success() => {
-                    me.logs.info(format!("ההעברה הושלמה בהצלחה: {}", task.name));
+                    me.logs.info(tr!("ההעברה הושלמה בהצלחה: {}", "Transfer finished: {}", task.name));
                     me.emit(TransferUpdate {
                         id: task.id.clone(),
                         task_name: Some(task.name.clone()),
@@ -328,17 +328,17 @@ impl Transfers {
                         percentage: Some(100.0),
                         speed: Some("0 B/s".into()),
                         speed_bytes: Some(0.0),
-                        eta: Some("הסתיים".into()),
+                        eta: Some(tr!("הסתיים", "Done")),
                         sub_files: Some(Vec::new()),
                         ..Default::default()
                     });
                 }
                 Ok(s) => {
                     let raw = last_error.lock().map(|e| e.clone()).unwrap_or_default();
-                    let raw = if raw.is_empty() { format!("קוד יציאה {}", s.code().unwrap_or(-1)) } else { raw };
+                    let raw = if raw.is_empty() { tr!("קוד יציאה {}", "exit code {}", s.code().unwrap_or(-1)) } else { raw };
                     me.fail(&task, rclone_error(&raw, &task.name, &task.dst_remote));
                 }
-                Err(e) => me.fail(&task, format!("שגיאת תהליך: {e}")),
+                Err(e) => me.fail(&task, tr!("שגיאת תהליך: {e}", "Process error: {e}")),
             }
         });
     }
@@ -420,7 +420,7 @@ impl Transfers {
         let Some((pid, _)) = self.pid_of(id) else { return };
         if proc_ctl::suspend(pid, true) {
             self.emit(TransferUpdate { id: id.into(), status: Some("paused"), speed: Some("0 B/s".into()), speed_bytes: Some(0.0), ..Default::default() });
-            self.logs.info(format!("משימה הושהתה: {id}"));
+            self.logs.info(tr!("משימה הושהתה: {id}", "Paused: {id}"));
         }
     }
 
@@ -428,7 +428,7 @@ impl Transfers {
         let Some((pid, _)) = self.pid_of(id) else { return };
         if proc_ctl::suspend(pid, false) {
             self.emit(TransferUpdate { id: id.into(), status: Some("running"), ..Default::default() });
-            self.logs.info(format!("משימה חודשה: {id}"));
+            self.logs.info(tr!("משימה חודשה: {id}", "Resumed: {id}"));
         }
     }
 
@@ -440,7 +440,7 @@ impl Transfers {
             a.remove(id);
         }
         self.emit(TransferUpdate { id: id.into(), status: Some("cancelled"), speed: Some("0 B/s".into()), speed_bytes: Some(0.0), ..Default::default() });
-        self.logs.warn(format!("משימה בוטלה: {id}"));
+        self.logs.warn(tr!("משימה בוטלה: {id}", "Cancelled: {id}"));
     }
 
     /// App is closing: no rclone transfer may outlive it.

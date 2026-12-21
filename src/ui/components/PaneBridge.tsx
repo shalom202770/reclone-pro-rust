@@ -14,7 +14,7 @@ export const PaneBridge = ({ selected, onSend, onCompare, onSync }: {
   onCompare: () => void;
   onSync: () => void;
 }) => {
-  const { t } = useTranslation();
+  const { t, isRtl } = useTranslation();
 
   const Btn = ({ label, onClick, disabled, children }: { label: string; onClick: (e: React.MouseEvent) => void; disabled?: boolean; children: React.ReactNode }) => (
     <button
@@ -30,8 +30,9 @@ export const PaneBridge = ({ selected, onSend, onCompare, onSync }: {
 
   return (
     <div className="flex w-[52px] shrink-0 flex-col items-center justify-center gap-2 border-x border-white/[0.08] rc-bg-side" role="group" aria-label={t('browser.bridgeTitle')}>
-      <Btn label={t('browser.copyToLeft')} disabled={selected[0] === 0} onClick={(e) => onSend(0, e.shiftKey ? 'move' : 'copy')}><ArrowLeft size={17} strokeWidth={1.6} /></Btn>
-      <Btn label={t('browser.copyToRight')} disabled={selected[1] === 0} onClick={(e) => onSend(1, e.shiftKey ? 'move' : 'copy')}><ArrowRight size={17} strokeWidth={1.6} /></Btn>
+      {/* pane 0 is on the right in Hebrew and on the left in English: the arrows and their names follow */}
+      <Btn label={t(isRtl ? 'browser.copyToLeft' : 'browser.copyToRight')} disabled={selected[0] === 0} onClick={(e) => onSend(0, e.shiftKey ? 'move' : 'copy')}><ArrowLeft size={17} strokeWidth={1.6} className="ltr:-scale-x-100" /></Btn>
+      <Btn label={t(isRtl ? 'browser.copyToRight' : 'browser.copyToLeft')} disabled={selected[1] === 0} onClick={(e) => onSend(1, e.shiftKey ? 'move' : 'copy')}><ArrowRight size={17} strokeWidth={1.6} className="ltr:-scale-x-100" /></Btn>
       <div className="my-1 h-px w-5 bg-white/[0.12]" />
       <Btn label={t('uiTools.compareTitle')} onClick={onCompare}><ArrowLeftRight size={16} strokeWidth={1.6} /></Btn>
       <Btn label={t('sync.button')} onClick={onSync}><FolderSync size={16} strokeWidth={1.6} /></Btn>

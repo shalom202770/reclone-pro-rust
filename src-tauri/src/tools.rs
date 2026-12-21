@@ -41,7 +41,7 @@ async fn run(bin: &str, args: &[String], cwd: Option<&Path>, envs: &[(&str, &str
         c.creation_flags(0x0800_0000);
     }
     let out = match tokio::time::timeout(timeout, c.output()).await {
-        Err(_) => return Err(ToolError { message: "הפעולה ארכה יותר מדי זמן ובוטלה".into(), missing: false }),
+        Err(_) => return Err(ToolError { message: tr!("הפעולה ארכה יותר מדי זמן ובוטלה", "Timed out and cancelled"), missing: false }),
         Ok(Err(e)) => return Err(ToolError { missing: e.kind() == std::io::ErrorKind::NotFound, message: e.to_string() }),
         Ok(Ok(o)) => o,
     };
@@ -163,11 +163,11 @@ pub async fn media_convert(core: &Core, input: &str, output: &str, preset: &str,
     };
     match res {
         Ok(()) => {
-            notify(core, "המרת מדיה הושלמה!", &file_name(output));
+            notify(core, &tr!("ההמרה הושלמה", "Conversion finished"), &file_name(output));
             json!({ "success": true })
         }
         Err(e) => {
-            log_fail(core, "המרה נכשלה", &e);
+            log_fail(core, &tr!("המרה נכשלה", "Conversion failed"), &e);
             json!({ "success": false, "error": if e.missing { FFMPEG_MISSING.to_string() } else { e.message } })
         }
     }
@@ -197,7 +197,7 @@ pub async fn image_convert(core: &Core, input: &str, fmt: &str, remote: Option<S
             let i = resolve_local(input, remote.as_deref());
             let o = PathBuf::from(swap_ext(&i.to_string_lossy(), ext));
             image_convert_file(core, &i, &o, fmt).await.map(|_| {
-                notify(core, "המרת תמונה הושלמה!", &file_name(&o.to_string_lossy()));
+                notify(core, &tr!("ההמרה הושלמה", "Conversion finished"), &file_name(&o.to_string_lossy()));
                 o.to_string_lossy().into_owned()
             })
         }
@@ -206,7 +206,7 @@ pub async fn image_convert(core: &Core, input: &str, fmt: &str, remote: Option<S
             let dst = swap_ext(&src, ext);
             let f = fmt.to_string();
             on_cloud_copy(core, r, &src, &dst, ext, move |i, o| async move { image_convert_file(core, &i, &o, &f).await }).await.map(|_| {
-                notify(core, "המרת תמונה בענן הושלמה!", &file_name(&dst));
+                notify(core, &tr!("ההמרה הושלמה", "Conversion finished"), &file_name(&dst));
                 dst
             })
         }
@@ -214,7 +214,7 @@ pub async fn image_convert(core: &Core, input: &str, fmt: &str, remote: Option<S
     match res {
         Ok(out) => json!({ "success": true, "outputPath": out }),
         Err(e) => {
-            log_fail(core, "המרה נכשלה", &e);
+            log_fail(core, &tr!("המרה נכשלה", "Conversion failed"), &e);
             let missing = e.missing && !cfg!(target_os = "macos");
             json!({ "success": false, "error": if missing { FFMPEG_MISSING.to_string() } else { e.message } })
         }
@@ -242,7 +242,7 @@ pub async fn archive_compress(core: &Core, source: &str, output: &str, remote: O
     let res = match remote.as_deref().filter(|r| !is_local_remote(r)) {
         None => {
             let (src, out) = (resolve_local(source, remote.as_deref()), resolve_local(output, remote.as_deref()));
-            zip_into(&src, &out).await.map(|_| notify(core, "דחיסת ארכיון הושלמה!", &file_name(&out.to_string_lossy())))
+            zip_into(&src, &out).await.map(|_| notify(core, &tr!("הדחיסה הושלמה", "Compression finished"), &file_name(&out.to_string_lossy())))
         }
         Some(r) => {
             let res = async {
@@ -270,7 +270,7 @@ pub async fn archive_compress(core: &Core, source: &str, output: &str, remote: O
                     }
                     zip_into(&local, &zip_path).await?;
                     rclone_copyto(core, zip_path.to_string_lossy().into_owned(), format!("{r}:{clean_out}"), Duration::from_secs(600)).await?;
-                    notify(core, "דחיסת ארכיון מענן הושלמה!", &format!("{} נוצר ישירות ב-{r}", file_name(&clean_out)));
+                    notify(core, &tr!("הדחיסה הושלמה", "Compression finished"), &tr!("{} נוצר ב-{r}", "{} created in {r}", file_name(&clean_out)));
                     Ok(())
                 }
                 .await;
@@ -283,7 +283,7 @@ pub async fn archive_compress(core: &Core, source: &str, output: &str, remote: O
     match res {
         Ok(()) => json!({ "success": true }),
         Err(e) => {
-            log_fail(core, "דחיסה נכשלה", &e);
+            log_fail(core, &tr!("דחיסה נכשלה", "Compression failed"), &e);
             json!({ "success": false, "error": e.message })
         }
     }
@@ -316,7 +316,7 @@ pub async fn archive_extract(core: &Core, archive: &str, dest: &str, remote: Opt
     let res = match remote.as_deref().filter(|r| !is_local_remote(r)) {
         None => {
             let (arc, dst) = (resolve_local(archive, remote.as_deref()), resolve_local(dest, remote.as_deref()));
-            extract_into(&arc, &dst, true).await.map(|_| notify(core, "חילוץ ארכיון הושלם!", &file_name(&arc.to_string_lossy())))
+            extract_into(&arc, &dst, true).await.map(|_| notify(core, &tr!("החילוץ הושלם", "Extraction finished"), &file_name(&arc.to_string_lossy())))
         }
         Some(r) => {
             let tmp = match temp_work("reclone-rs-extract-") {
@@ -333,7 +333,7 @@ pub async fn archive_extract(core: &Core, archive: &str, dest: &str, remote: Opt
                 rclone_copyto(core, format!("{r}:{clean_arc}"), arc_file.to_string_lossy().into_owned(), Duration::from_secs(600)).await?;
                 extract_into(&arc_file, &out, false).await?;
                 core.rclone.run(&["copy".into(), out.to_string_lossy().into_owned(), format!("{r}:{clean_dst}")], Duration::from_secs(600)).await.map_err(tool_err)?;
-                notify(core, "חילוץ ארכיון בענן הושלם!", &format!("{} חולץ בהצלחה ב-{r}", file_name(&clean_arc)));
+                notify(core, &tr!("החילוץ הושלם", "Extraction finished"), &tr!("{} חולץ ב-{r}", "{} extracted in {r}", file_name(&clean_arc)));
                 Ok(())
             }
             .await;
@@ -344,7 +344,7 @@ pub async fn archive_extract(core: &Core, archive: &str, dest: &str, remote: Opt
     match res {
         Ok(()) => json!({ "success": true }),
         Err(e) => {
-            log_fail(core, "חילוץ נכשל", &e);
+            log_fail(core, &tr!("חילוץ נכשל", "Extraction failed"), &e);
             json!({ "success": false, "error": e.message })
         }
     }
@@ -388,14 +388,14 @@ pub async fn checksum(core: &Core, file: &str, algorithm: &str, remote: Option<S
         return match core.rclone.run(&["hashsum".into(), algorithm.into(), target, "--download".into()], Duration::from_secs(1800)).await {
             Ok(o) => match o.stdout.split_whitespace().next().filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()) && !h.is_empty()) {
                 Some(h) => json!({ "success": true, "hash": h.to_lowercase(), "algorithm": algorithm }),
-                None => json!({ "success": false, "error": "הקובץ אינו קיים" }),
+                None => json!({ "success": false, "error": tr!("הקובץ אינו קיים", "The file does not exist") }),
             },
             Err(e) => json!({ "success": false, "error": e }),
         };
     }
     let path = resolve_local(file, remote.as_deref());
     if !path.exists() {
-        return json!({ "success": false, "error": "הקובץ אינו קיים" });
+        return json!({ "success": false, "error": tr!("הקובץ אינו קיים", "The file does not exist") });
     }
     let alg = algorithm.to_string();
     match tauri::async_runtime::spawn_blocking(move || hash_file(&path, &alg)).await {
@@ -446,7 +446,7 @@ pub async fn metadata(core: &Core, file: &str, remote: Option<String>) -> Value 
     }
     let path = resolve_local(file, remote.as_deref());
     let res = tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
-        let m = std::fs::metadata(&path).map_err(|_| "הפריט לא נמצא".to_string())?;
+        let m = std::fs::metadata(&path).map_err(|_| tr!("הפריט לא נמצא", "Item not found"))?;
         let (mut files, mut dirs, mut size) = (0u64, 0u64, m.len());
         if m.is_dir() {
             walk_counts(&path, &mut files, &mut dirs, &mut size);
@@ -479,7 +479,7 @@ pub async fn find_duplicates(dir: &str, remote: Option<String>) -> Value {
     let root = resolve_local(dir, remote.as_deref());
     let res = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<Value>, String> {
         if !root.is_dir() {
-            return Err("התיקייה לא קיימת".into());
+            return Err(tr!("התיקייה לא קיימת", "The folder does not exist"));
         }
         let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
         let mut stack = vec![root];

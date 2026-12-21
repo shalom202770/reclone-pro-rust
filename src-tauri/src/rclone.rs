@@ -113,7 +113,7 @@ impl Rclone {
         let fut = c.output();
         let out = tokio::time::timeout(timeout, fut)
             .await
-            .map_err(|_| "הפעולה ארכה יותר מדי זמן ובוטלה".to_string())?
+            .map_err(|_| tr!("הפעולה ארכה יותר מדי זמן ובוטלה", "Timed out and cancelled"))?
             .map_err(|e| e.to_string())?;
         let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -184,22 +184,22 @@ impl Rclone {
                 }
                 i.detected = true;
             }
-            self.logs.info(format!("זוהה Rclone תקין במערכת: \"{test}\" ({version})"));
+            self.logs.info(tr!("זוהה Rclone תקין במערכת: \"{test}\" ({version})", "Found rclone: \"{test}\" ({version})"));
             return DetectResult { detected: true, path: test, version, config_path: self.config_path() };
         }
 
         let version = if cfg!(windows) {
-            "לא מותקן (נדרשת הורדה והגדרה או נתיב ידני)"
+            tr!("לא מותקן (נדרשת הורדה והגדרה או נתיב ידני)", "Not installed (download it, or set its path)")
         } else {
-            "לא מותקן (נדרשת התקנה דרך Homebrew או הגדרת נתיב)"
+            tr!("לא מותקן (נדרשת התקנה דרך Homebrew או הגדרת נתיב)", "Not installed (download it, install it with Homebrew, or set its path)")
         };
         {
             let mut i = self.info.write().unwrap_or_else(|e| e.into_inner());
             i.detected = false;
-            i.version = version.into();
+            i.version = version.clone();
         }
-        self.logs.warn("קובץ ההרצה של Rclone לא נמצא במערכת.");
-        DetectResult { detected: false, path: self.path(), version: version.into(), config_path: self.config_path() }
+        self.logs.warn(tr!("קובץ ההרצה של Rclone לא נמצא במערכת.", "rclone was not found on this computer."));
+        DetectResult { detected: false, path: self.path(), version, config_path: self.config_path() }
     }
 
     /// One account's settings read straight from rclone.conf (`None` if not there).

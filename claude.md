@@ -11,7 +11,7 @@
 
 - **Tech Stack:** Electron (Main + Preload IPC), React, TypeScript, Tailwind CSS, `lucide-react`, Rclone CLI/API, GitHub Releases Auto-Updater.
 - **Target Platforms:** Developed on macOS, **must work cleanly on macOS, Windows, and Linux**.
-- **Languages & Direction:** Primary UI is **Hebrew (RTL)**, secondary is English (`src/i18n/he.json`, `src/i18n/en.json`). File paths, Breadcrumbs, technical sizes, and URLs must be forced to `dir="ltr"` where appropriate to avoid reversed slashes/punctuation.
+- **Languages & Direction:** Primary UI is **Hebrew (RTL)**, secondary is English (`src/i18n/he.json`, `src/i18n/en.json`). The whole layout follows the language through `<html dir>` (set in `src/i18n/context.tsx`): never hard-code `dir="rtl"`, `direction: rtl` or physical `left/right` sides on layout; use logical classes (`ps/pe/ms/me/start/end/border-s/border-e`) and mirror direction arrows with `ltr:-scale-x-100`. In English the sidebar is on the left. The Tauri engine's own messages follow the language too (`set_language`, `src-tauri/src/i18n.rs`). File paths, Breadcrumbs, technical sizes, and URLs must be forced to `dir="ltr"` where appropriate to avoid reversed slashes/punctuation.
 
 ---
 

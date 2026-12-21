@@ -10,7 +10,7 @@ use crate::core::Core;
 use crate::paths::{clean_cloud_path, is_local_remote, permission_error, sanitize_local_path};
 
 fn no_rclone() -> String {
-    "Rclone CLI אינו זמין".into()
+    tr!("Rclone CLI אינו זמין", "rclone is not available")
 }
 
 /// A local path from the UI; relative ones are taken from the remote's folder (Electron's `resolveLocalPath`).
@@ -25,7 +25,7 @@ pub fn resolve_local(file: &str, remote: Option<&str>) -> PathBuf {
 fn single_name(name: &str) -> Result<&str, String> {
     let n = name.trim();
     if n.is_empty() || n == "." || n == ".." || n.contains('/') || n.contains('\\') || n.contains('\0') {
-        return Err(format!("שם לא תקין: \"{name}\""));
+        return Err(tr!("שם לא תקין: \"{name}\"", "Not a valid name: \"{name}\""));
     }
     Ok(n)
 }
@@ -39,7 +39,7 @@ pub async fn create_folder(core: &Core, remote: &str, dir: &str, name: &str) -> 
             core.logs.error(m.clone());
             m
         })?;
-        core.logs.info(format!("נוצרה תיקייה מקומית: {}", full.display()));
+        core.logs.info(tr!("נוצרה תיקייה מקומית: {}", "Folder created: {}", full.display()));
         return Ok(true);
     }
     if !core.rclone.detected() {
@@ -53,7 +53,7 @@ pub async fn create_folder(core: &Core, remote: &str, dir: &str, name: &str) -> 
         rclone.run(&["mkdir".into(), t], Duration::from_secs(120)).await.map(|_| json!({}))
     })
     .await?;
-    core.logs.info(format!("נוצרה תיקייה בענן: {remote}:{target}"));
+    core.logs.info(tr!("נוצרה תיקייה בענן: {remote}:{target}", "Folder created: {remote}:{target}"));
     Ok(true)
 }
 
@@ -63,7 +63,7 @@ pub async fn delete_item(core: &Core, remote: &str, item: &str, is_dir: bool) ->
         let full = sanitize_local_path(item);
         // never the home folder or a drive / file system root
         if full.parent().is_none() || full == crate::paths::home_dir() {
-            return Err(format!("מחיקה של \"{}\" נחסמה", full.display()));
+            return Err(tr!("מחיקה של \"{}\" נחסמה", "Deleting \"{}\" is not allowed", full.display()));
         }
         let res = match tokio::fs::symlink_metadata(&full).await {
             Ok(m) if m.is_dir() => tokio::fs::remove_dir_all(&full).await,
@@ -76,7 +76,7 @@ pub async fn delete_item(core: &Core, remote: &str, item: &str, is_dir: bool) ->
             core.logs.error(m.clone());
             m
         })?;
-        core.logs.info(format!("נמחק פריט מקומי: {}", full.display()));
+        core.logs.info(tr!("נמחק פריט מקומי: {}", "Deleted: {}", full.display()));
         return Ok(true);
     }
     if !core.rclone.detected() {
@@ -84,7 +84,7 @@ pub async fn delete_item(core: &Core, remote: &str, item: &str, is_dir: bool) ->
     }
     let clean = clean_cloud_path(item);
     if clean.is_empty() {
-        return Err("מחיקה של כל החשבון נחסמה".into());
+        return Err(tr!("מחיקה של כל החשבון נחסמה", "Deleting a whole account is not allowed"));
     }
     let (method, cmd) = if is_dir { ("operations/purge", "purge") } else { ("operations/deletefile", "deletefile") };
     let rclone = core.rclone.clone();
@@ -93,7 +93,7 @@ pub async fn delete_item(core: &Core, remote: &str, item: &str, is_dir: bool) ->
         rclone.run(&[cmd.into(), t], Duration::from_secs(300)).await.map(|_| json!({}))
     })
     .await?;
-    core.logs.info(format!("נמחק פריט ענן: {remote}:{clean}"));
+    core.logs.info(tr!("נמחק פריט ענן: {remote}:{clean}", "Deleted: {remote}:{clean}"));
     Ok(true)
 }
 
@@ -105,7 +105,7 @@ pub async fn rename_item(core: &Core, remote: &str, old: &str, new: &str) -> Res
             core.logs.error(m.clone());
             m
         })?;
-        core.logs.info(format!("שם פריט מקומי שונה ל-{}", to.display()));
+        core.logs.info(tr!("שם פריט מקומי שונה ל-{}", "Renamed to {}", to.display()));
         return Ok(true);
     }
     if !core.rclone.detected() {
@@ -113,7 +113,7 @@ pub async fn rename_item(core: &Core, remote: &str, old: &str, new: &str) -> Res
     }
     let (a, b) = (clean_cloud_path(old), clean_cloud_path(new));
     core.rclone.run(&["moveto".into(), format!("{remote}:{a}"), format!("{remote}:{b}")], Duration::from_secs(600)).await?;
-    core.logs.info(format!("שם פריט ענן שונה: {b}"));
+    core.logs.info(tr!("שם פריט ענן שונה: {b}", "Renamed to {b}"));
     Ok(true)
 }
 
@@ -130,7 +130,7 @@ pub async fn move_items(sources: Vec<String>, target: &str, remote: Option<Strin
             let Some(name) = src.file_name() else { continue };
             let to = dst.join(name);
             if to.exists() {
-                return Err(format!("כבר קיים פריט בשם \"{}\" ביעד", name.to_string_lossy()));
+                return Err(tr!("כבר קיים פריט בשם \"{}\" ביעד", "\"{}\" already exists in the target folder", name.to_string_lossy()));
             }
             tokio::fs::rename(&src, &to).await.map_err(|e| e.to_string())?;
         }

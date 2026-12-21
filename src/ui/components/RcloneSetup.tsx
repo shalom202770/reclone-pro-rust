@@ -34,7 +34,7 @@ export const RcloneSetup = ({ onClose, onDone, reinstall }: { onClose: () => voi
   const label = stage === 'download' ? t('rcloneSetup.downloading', { percent }) : t(`rcloneSetup.stage_${stage}`);
 
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" dir="rtl" role="dialog" aria-modal="true" aria-label={t('rcloneSetup.title')}>
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={t('rcloneSetup.title')}>
       <div className="w-[420px] rounded-xl border border-white/10 bg-modal p-6 text-zinc-200 shadow-2xl">
         <div className="mb-1 text-[15px] font-medium text-white">{reinstall ? t('rcloneSetup.updateTitle') : t('rcloneSetup.title')}</div>
         <p className="mb-4 text-[13px] leading-relaxed text-zinc-400">{reinstall ? t('rcloneSetup.updateBody') : t('rcloneSetup.body')}</p>

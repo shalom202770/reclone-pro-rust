@@ -129,7 +129,7 @@ export const SyncModal = ({ sides, onClose, onToast }: {
 
   return createPortal(
     <>
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55" dir="rtl" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={t('sync.title')} onMouseDown={(e) => e.stopPropagation()}
         className="flex max-h-[88vh] w-[680px] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-white/10 bg-modal text-zinc-200 shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-5 py-4">

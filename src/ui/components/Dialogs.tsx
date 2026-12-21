@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const Backdrop = ({ children, onClose }: { children: React.ReactNode; onClose: () => void }) => createPortal(
-  <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" onMouseDown={onClose} dir="rtl">
+  <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" onMouseDown={onClose}>
     <div
       onMouseDown={(e) => e.stopPropagation()}
       className="w-[360px] rounded-xl border border-white/10 bg-modal p-5 text-zinc-200 shadow-2xl"
@@ -81,7 +81,7 @@ export const Toast = ({ message, kind, onDone }: { message: string; kind: 'ok' |
   const ok = kind === 'ok';
   return (
     // sits above the transfers bar, not on its edge
-    <div className="pointer-events-none fixed bottom-14 left-1/2 z-[120] -translate-x-1/2" dir="rtl" role="status" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-14 left-1/2 z-[120] -translate-x-1/2" role="status" aria-live="polite">
       <div className="flex max-w-[min(520px,90vw)] items-center gap-2.5 rounded-lg border border-white/[0.12] bg-pop px-3.5 py-2.5 text-[13px] text-zinc-100 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
         {ok ? <CheckCircle2 size={16} strokeWidth={1.8} className="shrink-0 text-green-400" /> : <AlertCircle size={16} strokeWidth={1.8} className="shrink-0 text-red-400" />}
         <span dir="auto" className="min-w-0 break-words">{message}</span>

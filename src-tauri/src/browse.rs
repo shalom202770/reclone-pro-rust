@@ -46,7 +46,7 @@ pub async fn list_remotes(core: &Core) -> Vec<RemoteInfo> {
                         remotes.push(r);
                     }
                 }
-                Err(e) => core.logs.error(format!("שגיאה בקריאת remotes מ-Rclone: {e}")),
+                Err(e) => core.logs.error(tr!("שגיאה בקריאת remotes מ-Rclone: {e}", "Could not read the account list from rclone: {e}")),
             },
         }
     }
@@ -125,7 +125,7 @@ pub async fn list_items(core: &Core, remote: &str, dir: &str, show_hidden: bool)
         return res;
     }
     if !core.rclone.detected() {
-        return Err(format!("Rclone אינו זמין עבור פריטי ענן ({remote})."));
+        return Err(tr!("Rclone אינו זמין עבור פריטי ענן ({remote}).", "rclone is not available for cloud items ({remote})."));
     }
     let clean = clean_cloud_path(dir);
     let full = if clean.is_empty() { format!("{remote}:") } else { format!("{remote}:{clean}") };
@@ -146,7 +146,7 @@ pub async fn list_items(core: &Core, remote: &str, dir: &str, show_hidden: bool)
             },
         )
         .await
-        .inspect_err(|e| core.logs.error(format!("שגיאה בטעינת קבצים מ-{remote}: {e}")))?;
+        .inspect_err(|e| core.logs.error(tr!("שגיאה בטעינת קבצים מ-{remote}: {e}", "Could not list files in {remote}: {e}")))?;
     let relative = listed.get("relative").and_then(Value::as_bool).unwrap_or(false);
     let raw: Vec<RcloneItem> = serde_json::from_value(listed.get("list").cloned().unwrap_or(Value::Array(vec![]))).map_err(|e| e.to_string())?;
     let items = raw
@@ -215,7 +215,7 @@ pub async fn storage_usage(core: &Core, remote: &str) -> RemoteStorageInfo {
             RemoteStorageInfo { total: n("total"), used: n("used"), free: n("free"), trashed: Some(n("trashed")) }
         }
         Err(e) => {
-            core.logs.warn(format!("לא ניתן לחשב נפח עבור {remote}: {e}"));
+            core.logs.warn(tr!("לא ניתן לחשב נפח עבור {remote}: {e}", "Could not read free space of {remote}: {e}"));
             RemoteStorageInfo::default()
         }
     }

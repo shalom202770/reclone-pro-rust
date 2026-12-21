@@ -160,7 +160,7 @@ impl Engine {
                 let out = (r.port, r.pass.clone());
                 st.failures = 0;
                 st.running = Some(r);
-                self.logs.info(format!("מנוע Rclone מהיר פעיל ברקע (פורט {})", out.0));
+                self.logs.info(tr!("מנוע Rclone מהיר פעיל ברקע (פורט {})", "Background rclone engine running (port {})", out.0));
                 Ok(out)
             }
             Err(e) => {
@@ -249,7 +249,7 @@ impl Engine {
         match self.raw_call(port, &pass, method, &params, timeout).await {
             Err(RcdError::Unavailable(e)) => {
                 // a dead or stuck process must not be reused
-                self.logs.warn(format!("מנוע הרקע לא הגיב ({e}), עוברים זמנית לפקודות רגילות"));
+                self.logs.warn(tr!("מנוע הרקע לא הגיב ({e}), עוברים זמנית לפקודות רגילות", "The background engine did not answer ({e}); using plain rclone commands for now"));
                 self.stop().await;
                 Err(RcdError::Unavailable(e))
             }

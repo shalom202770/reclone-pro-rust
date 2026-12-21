@@ -287,7 +287,23 @@ function installWindowDrag() {
   });
 }
 
-if (isTauri()) { installWindowDrag(); installDragBridge(); }
+/**
+ * The engine's own messages (errors, notifications, log lines) follow the interface language. The translation
+ * provider already writes the language to <html lang>, so it is read from there.
+ */
+function followLanguage() {
+  let last = '';
+  const send = () => {
+    const lang = document.documentElement.lang === 'en' ? 'en' : 'he';
+    if (lang === last) return;
+    last = lang;
+    invoke('set_language', { lang }).catch(() => { last = ''; });
+  };
+  send();
+  new MutationObserver(send).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+}
+
+if (isTauri()) { installWindowDrag(); installDragBridge(); followLanguage(); }
 
 // development build only: lets the sandbox self-test (src-tauri/selftest/) call the engine exactly as the UI does
 if (isTauri() && import.meta.env.DEV) (window as unknown as { __recloneBackend: Partial<Backend> }).__recloneBackend = tauriBackend;

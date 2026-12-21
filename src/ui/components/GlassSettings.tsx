@@ -220,7 +220,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
   const sharedKeyDrives = ownKeys ? accounts.filter((r) => r.type === 'drive' && !ownKeys.has(r.name)) : [];
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" dir="rtl" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-label={t('uiSettings.title')}

@@ -205,7 +205,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
   remote, path, remotes, active, viewMode, iconSize, onActivate, onNavigate, onRemoteChange, onToast,
   showHidden, filter, onSelectionChange, refreshToken, onDropItems, onDropOsFiles, onOpenInTab, onViewChange, onUpload, canSend, onSend,
 }, handleRef) => {
-  const { t } = useTranslation();
+  const { t, isRtl } = useTranslation();
   const local = isLocalRemote(remote);
   const currentInfo = remotes.find((r) => r.name === remote);
 
@@ -754,8 +754,9 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     switch (e.key) {
       case 'ArrowDown': next = Math.min(n - 1, (focusIdx < 0 ? -cols : focusIdx) + cols); break;
       case 'ArrowUp': next = Math.max(0, (focusIdx < 0 ? cols : focusIdx) - cols); break;
-      case 'ArrowLeft': if (viewMode === 'grid') next = Math.min(n - 1, focusIdx + 1); break; // RTL: left is "next"
-      case 'ArrowRight': if (viewMode === 'grid') next = Math.max(0, focusIdx - 1); break;
+      // in the grid the next item is to the left in Hebrew and to the right in English
+      case 'ArrowLeft': if (viewMode === 'grid') next = isRtl ? Math.min(n - 1, focusIdx + 1) : Math.max(0, focusIdx - 1); break;
+      case 'ArrowRight': if (viewMode === 'grid') next = isRtl ? Math.max(0, focusIdx - 1) : Math.min(n - 1, focusIdx + 1); break;
       case 'Enter': {
         if (selectedItems.length === 1) { e.preventDefault(); openItem(selectedItems[0]); }
         return;

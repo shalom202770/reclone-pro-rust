@@ -117,7 +117,7 @@ export const TransferBar = () => {
   const rows = useMemo(() => tasks, [tasks]);
 
   return (
-    <div className="relative shrink-0" dir="rtl">
+    <div className="relative shrink-0">
       {open && (
         <div className="relative flex shrink-0 flex-col border-t border-white/[0.08] rc-bg-chrome" style={{ height }}>
           <div
@@ -153,7 +153,7 @@ export const TransferBar = () => {
                     <span>
                       {subs ? (
                         <button aria-label={t('transfers.expand')} onClick={(e) => { e.stopPropagation(); setExpanded((s) => { const n = new Set(s); if (n.has(task.id)) n.delete(task.id); else n.add(task.id); return n; }); }} className="text-zinc-500 hover:text-zinc-200">
-                          {isOpen ? <ChevronDown size={14} /> : <ChevronLeft size={14} />}
+                          {isOpen ? <ChevronDown size={14} /> : <ChevronLeft size={14} className="ltr:-scale-x-100" />}
                         </button>
                       ) : null}
                     </span>

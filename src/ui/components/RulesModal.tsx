@@ -59,12 +59,12 @@ export const RulesModal = ({ remotes, panes, onClose, onToast }: {
 
   return createPortal(
     <>
-      <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55" dir="rtl" onMouseDown={onClose}>
+      <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55" onMouseDown={onClose}>
         <div role="dialog" aria-modal="true" aria-label={t('rules.title')} onMouseDown={(e) => e.stopPropagation()}
           className="flex max-h-[88vh] w-[720px] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-white/10 bg-modal text-zinc-200 shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
           <div className="flex items-center gap-3 border-b border-white/[0.08] px-5 py-4">
             {edit
-              ? <button onClick={() => setEdit(null)} aria-label={t('rules.back')} title={t('rules.back')} className="rounded p-1 text-zinc-400 hover:text-zinc-100"><ArrowLeft size={16} className="rotate-180" /></button>
+              ? <button onClick={() => setEdit(null)} aria-label={t('rules.back')} title={t('rules.back')} className="rounded p-1 text-zinc-400 hover:text-zinc-100"><ArrowLeft size={16} className="rotate-180 ltr:rotate-0" /></button>
               : <Workflow size={19} strokeWidth={1.5} className="text-sky-400" />}
             <div className="flex-1 text-[15px] font-medium text-white">{edit ? (rules.some((r) => r.id === edit.id) ? t('rules.editTitle') : t('rules.newTitle')) : t('rules.title')}</div>
             <button onClick={onClose} aria-label={t('preview.close')} className="rounded p-1 text-zinc-500 hover:text-zinc-200"><X size={16} /></button>

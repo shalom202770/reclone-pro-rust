@@ -36,7 +36,7 @@ export const LogsDrawer = ({ logs, onClose, onClear }: { logs: LogEntry[]; onClo
   ];
 
   return (
-    <div className="flex h-56 shrink-0 flex-col border-t border-white/[0.08] rc-bg-chrome" dir="rtl" role="region" aria-label={t('uiTools.logsTitle')}>
+    <div className="flex h-56 shrink-0 flex-col border-t border-white/[0.08] rc-bg-chrome" role="region" aria-label={t('uiTools.logsTitle')}>
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-white/[0.06] px-3">
         <Terminal size={14} strokeWidth={1.5} className="text-sky-400" />
         <span className="text-[12.5px] text-zinc-200">{t('uiTools.logsTitle')}</span>

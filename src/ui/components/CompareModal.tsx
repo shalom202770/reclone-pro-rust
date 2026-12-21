@@ -74,7 +74,7 @@ export const CompareModal = ({ a, b, onCopy, onClose }: CompareModalProps) => {
   );
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" dir="rtl" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" onMouseDown={onClose}>
       <div role="dialog" aria-label={t('uiTools.compareTitle')} onMouseDown={(e) => e.stopPropagation()}
         className="flex max-h-[88vh] w-[760px] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-white/10 bg-modal/95 text-zinc-200 shadow-2xl backdrop-blur-xl">
         <div className="flex items-start gap-3 border-b border-white/[0.08] p-5">

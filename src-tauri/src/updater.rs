@@ -44,7 +44,7 @@ pub async fn check(app: &AppHandle) -> Value {
         json!({ "success": false, "currentVersion": version, "error": msg })
     };
     let Some(key) = pubkey(app) else {
-        return fail("לגרסה הזו עוד לא הוגדר מפתח עדכונים, ולכן היא לא יכולה לעדכן את עצמה".into());
+        return fail(tr!("לגרסה הזו עוד לא הוגדר מפתח עדכונים, ולכן היא לא יכולה לעדכן את עצמה", "This build has no update key, so it cannot update itself"));
     };
     let Ok(url) = tauri::Url::parse(ENDPOINT) else { return fail("bad endpoint".into()) };
     let updater = match app.updater_builder().pubkey(key).endpoints(vec![url]).and_then(|b| b.build()) {
@@ -65,7 +65,7 @@ pub async fn check(app: &AppHandle) -> Value {
             json!({ "success": true, "currentVersion": version })
         }
         // nothing published yet in the Rust edition's repository (or it cannot be reached)
-        Err(e) if e.to_string().contains("valid release JSON") => fail("עדיין לא פורסמה גרסה של המהדורה הזו, או שאין חיבור לשרת העדכונים".into()),
+        Err(e) if e.to_string().contains("valid release JSON") => fail(tr!("עדיין לא פורסמה גרסה של המהדורה הזו, או שאין חיבור לשרת העדכונים", "No release of this edition has been published yet, or the update server cannot be reached")),
         Err(e) => fail(e.to_string()),
     }
 }
@@ -73,7 +73,7 @@ pub async fn check(app: &AppHandle) -> Value {
 pub async fn download(app: &AppHandle) -> Value {
     let update = PENDING.lock().ok().and_then(|p| p.as_ref().map(|p| p.update.clone()));
     let Some(update) = update else {
-        let msg = "אין עדכון שמחכה להורדה".to_string();
+        let msg = tr!("אין עדכון שמחכה להורדה", "There is no update waiting to be downloaded");
         status(app, json!({ "status": "error", "error": msg }));
         return json!({ "success": false, "error": msg });
     };
@@ -109,8 +109,8 @@ pub async fn download(app: &AppHandle) -> Value {
                 let _ = app
                     .notification()
                     .builder()
-                    .title("עדכון מוכן להתקנה")
-                    .body(format!("גרסה {} הורדה בהצלחה. לחץ כדי להפעיל מחדש ולהחיל את העדכון.", update.version))
+                    .title(tr!("עדכון מוכן להתקנה", "Update ready to install"))
+                    .body(tr!("גרסה {} הורדה. אפשר להפעיל מחדש ולהתקין אותה מההגדרות.", "Version {} is downloaded. Restart from Settings to install it.", update.version))
                     .show();
             }
             json!({ "success": true })
@@ -126,7 +126,7 @@ pub async fn download(app: &AppHandle) -> Value {
 pub fn install(app: &AppHandle) {
     let pending = PENDING.lock().ok().and_then(|mut p| p.take());
     let Some(Pending { update, bytes: Some(bytes) }) = pending else {
-        status(app, json!({ "status": "error", "error": "העדכון עוד לא הורד" }));
+        status(app, json!({ "status": "error", "error": tr!("העדכון עוד לא הורד", "The update has not been downloaded yet") }));
         return;
     };
     match update.install(bytes) {

@@ -47,7 +47,7 @@ async fn run_with_sign_in(core: &Core, args: Vec<String>, timeout: Duration, loc
     let mut cmd = core.rclone.command(&args);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| {
-        core.logs.error(format!("שגיאת הרצה: {e}"));
+        core.logs.error(tr!("שגיאת הרצה: {e}", "Could not run: {e}"));
         e.to_string()
     })?;
     let opened = Arc::new(Mutex::new(false));
@@ -74,7 +74,7 @@ async fn run_with_sign_in(core: &Core, args: Vec<String>, timeout: Duration, loc
                     let mut o = opened.lock().await;
                     if !*o {
                         *o = true;
-                        logs.info(format!("פותח דפדפן לאימות OAuth: {url}"));
+                        logs.info(tr!("פותח דפדפן לאימות OAuth: {url}", "Opening the browser to sign in: {url}"));
                         use tauri::Manager;
                         if let Some(core) = app.try_state::<Arc<Core>>() {
                             open_url(&core, &url);
@@ -88,7 +88,7 @@ async fn run_with_sign_in(core: &Core, args: Vec<String>, timeout: Duration, loc
         Ok(s) => s.map_err(|e| e.to_string())?,
         Err(_) => {
             let _ = child.start_kill();
-            return Err("ההתחברות לקחה יותר מדי זמן".into());
+            return Err(tr!("ההתחברות לקחה יותר מדי זמן", "Signing in took too long"));
         }
     };
     for t in tasks {
@@ -97,15 +97,15 @@ async fn run_with_sign_in(core: &Core, args: Vec<String>, timeout: Duration, loc
     if status.success() {
         Ok(())
     } else {
-        Err(format!("ההרשאה נכשלה או בוטלה (קוד: {})", status.code().unwrap_or(-1)))
+        Err(tr!("ההרשאה נכשלה או בוטלה (קוד: {})", "Sign-in failed or was cancelled (code {})", status.code().unwrap_or(-1)))
     }
 }
 
 pub async fn create_remote(core: &Core, name: &str, kind: &str, params: serde_json::Map<String, Value>) -> Result<bool, String> {
     if !valid_remote_name(name) || kind.is_empty() || kind.starts_with('-') {
-        return Err("שם או סוג החשבון אינם תקינים".into());
+        return Err(tr!("שם או סוג החשבון אינם תקינים", "The account name or type is not valid"));
     }
-    core.logs.command(format!("יצירת חשבון חדש: [{name}] סוג: {kind}"));
+    core.logs.command(tr!("יצירת חשבון חדש: [{name}] סוג: {kind}", "Adding account [{name}] of type {kind}"));
     let pairs: Vec<(String, String)> = params
         .iter()
         .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.trim().to_string())))
@@ -126,12 +126,12 @@ pub async fn create_remote(core: &Core, name: &str, kind: &str, params: serde_js
         core.logs.command(show_args(&core.rclone.path(), &shown));
         match run_with_sign_in(core, args, Duration::from_secs(10 * 60), false).await {
             Ok(()) => {
-                core.logs.info(format!("החשבון \"{name}\" נוצר בהצלחה ב-Rclone!"));
+                core.logs.info(tr!("החשבון \"{name}\" נוצר בהצלחה", "Account \"{name}\" added"));
                 engine_config_changed(core).await;
                 return Ok(true);
             }
             Err(e) => {
-                core.logs.error(format!("יצירת החשבון נכשלה: {e}"));
+                core.logs.error(tr!("יצירת החשבון נכשלה: {e}", "Adding the account failed: {e}"));
                 return Err(e);
             }
         }
@@ -144,14 +144,14 @@ pub async fn create_remote(core: &Core, name: &str, kind: &str, params: serde_js
     let mut block = format!("\n[{name}]\ntype = {kind}\n");
     for (k, v) in &pairs {
         if v.contains('\n') {
-            return Err("ערך לא תקין".into());
+            return Err(tr!("ערך לא תקין", "Invalid value"));
         }
         block.push_str(&format!("{k} = {v}\n"));
     }
     use tokio::io::AsyncWriteExt;
     let mut f = tokio::fs::OpenOptions::new().create(true).append(true).open(&path).await.map_err(|e| e.to_string())?;
     f.write_all(block.as_bytes()).await.map_err(|e| e.to_string())?;
-    core.logs.info(format!("החשבון {name} נשמר בקובץ {path}"));
+    core.logs.info(tr!("החשבון {name} נשמר בקובץ {path}", "Account {name} saved in {path}"));
     Ok(true)
 }
 
@@ -166,7 +166,7 @@ pub async fn create_union(core: &Core, name: &str, upstreams: Vec<String>, polic
     let ok = create_remote(core, &clean, "union", params).await?;
     if ok {
         use tauri_plugin_notification::NotificationExt;
-        let _ = core.app.notification().builder().title("כונן Union נוצר").body(format!("הכונן \"{name}\" מאחד {} חשבונות ענן", upstreams.len())).show();
+        let _ = core.app.notification().builder().title(tr!("כונן Union נוצר", "Union drive created")).body(tr!("הכונן \"{name}\" מאחד {} חשבונות ענן", "\"{name}\" combines {} cloud accounts", upstreams.len())).show();
     }
     Ok(ok)
 }
@@ -175,45 +175,45 @@ pub async fn create_union(core: &Core, name: &str, upstreams: Vec<String>, polic
 /// sign-in fails or is cancelled, so the account never ends up broken.
 pub async fn update_remote_key(core: &Core, name: &str, client_id: &str, client_secret: &str) -> Result<bool, String> {
     if !core.rclone.detected() {
-        return Err("Rclone CLI אינו זמין".into());
+        return Err(tr!("Rclone CLI אינו זמין", "rclone is not available"));
     }
     let safe = |v: &str| !v.is_empty() && v.len() < 512 && !v.contains(|c: char| c.is_whitespace() || c == '=');
     if !valid_remote_name(name) || !safe(client_id) || !safe(client_secret) {
-        return Err("פרטי המפתח אינם תקינים".into());
+        return Err(tr!("פרטי המפתח אינם תקינים", "The key details are not valid"));
     }
     let dump = core.rclone.run(&["config".into(), "dump".into()], Duration::from_secs(30)).await?;
     let dump: Value = serde_json::from_str(&dump.stdout).map_err(|e| e.to_string())?;
-    let Some(old) = dump.get(name) else { return Err("החשבון לא נמצא".into()) };
+    let Some(old) = dump.get(name) else { return Err(tr!("החשבון לא נמצא", "Account not found")) };
     let old_id = old.get("client_id").and_then(Value::as_str).unwrap_or("").to_string();
     let old_secret = old.get("client_secret").and_then(Value::as_str).unwrap_or("").to_string();
 
-    core.logs.command(format!("החלפת מפתח Google בחשבון [{name}]"));
+    core.logs.command(tr!("החלפת מפתח Google בחשבון [{name}]", "Replacing the Google key of [{name}]"));
     let update = |id: &str, secret: &str| vec!["config".to_string(), "update".into(), name.into(), format!("client_id={id}"), format!("client_secret={secret}"), "--non-interactive".into()];
     core.rclone.run(&update(client_id, client_secret), Duration::from_secs(60)).await?;
     let reconnect = vec!["config".to_string(), "reconnect".into(), format!("{name}:"), "--auto-confirm".into()];
     if let Err(e) = run_with_sign_in(core, reconnect, Duration::from_secs(5 * 60), true).await {
         let _ = core.rclone.run(&update(&old_id, &old_secret), Duration::from_secs(60)).await;
-        core.logs.error(format!("החלפת המפתח נכשלה, הוחזר המפתח הקודם לחשבון [{name}]"));
+        core.logs.error(tr!("החלפת המפתח נכשלה, הוחזר המפתח הקודם לחשבון [{name}]", "Replacing the key failed; the previous key of [{name}] was restored"));
         return Err(e);
     }
-    core.logs.info(format!("המפתח בחשבון [{name}] הוחלף בהצלחה"));
+    core.logs.info(tr!("המפתח בחשבון [{name}] הוחלף בהצלחה", "The key of [{name}] was replaced"));
     engine_config_changed(core).await;
     Ok(true)
 }
 
 pub async fn delete_remote(core: &Core, name: &str) -> Result<bool, String> {
     if !valid_remote_name(name) {
-        return Err("שם החשבון אינו תקין".into());
+        return Err(tr!("שם החשבון אינו תקין", "The account name is not valid"));
     }
-    core.logs.command(format!("מחיקת חשבון: [{name}]"));
+    core.logs.command(tr!("מחיקת חשבון: [{name}]", "Removing account [{name}]"));
     if core.rclone.detected() {
         match core.rclone.run(&["config".into(), "delete".into(), name.into()], Duration::from_secs(30)).await {
             Ok(_) => {
-                core.logs.info(format!("החשבון {name} נמחק בהצלחה"));
+                core.logs.info(tr!("החשבון {name} נמחק בהצלחה", "Account {name} removed"));
                 engine_config_changed(core).await;
                 return Ok(true);
             }
-            Err(e) => core.logs.error(format!("שגיאה במחיקת חשבון דרך CLI: {e}")),
+            Err(e) => core.logs.error(tr!("שגיאה במחיקת חשבון דרך CLI: {e}", "Removing the account with rclone failed: {e}")),
         }
     }
     // without rclone: remove the [name] section from the file
@@ -231,7 +231,7 @@ pub async fn delete_remote(core: &Core, name: &str) -> Result<bool, String> {
         }
     }
     tokio::fs::write(&path, format!("{}\n", out.join("\n").trim())).await.map_err(|e| e.to_string())?;
-    core.logs.info(format!("החשבון {name} הוסר מקובץ {path}"));
+    core.logs.info(tr!("החשבון {name} הוסר מקובץ {path}", "Account {name} removed from {path}"));
     Ok(true)
 }
 
@@ -245,7 +245,7 @@ pub async fn write_config(core: &Core, content: &str) -> Result<bool, String> {
         tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     }
     tokio::fs::write(&path, content).await.map_err(|e| e.to_string())?;
-    core.logs.info("קובץ ההגדרות עודכן בהצלחה");
+    core.logs.info(tr!("קובץ ההגדרות עודכן בהצלחה", "rclone.conf updated"));
     engine_config_changed(core).await;
     Ok(true)
 }
@@ -290,21 +290,21 @@ pub async fn check_google_client_id(client_id: &str) -> Value {
 
 pub async fn install_via_homebrew(core: &Core) -> Value {
     let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].into_iter().find(|p| std::path::Path::new(p).exists()).unwrap_or("brew");
-    core.logs.command(format!("הפעלת התקנה דרך Homebrew: {brew} install rclone"));
+    core.logs.command(tr!("הפעלת התקנה דרך Homebrew: {brew} install rclone", "Installing with Homebrew: {brew} install rclone"));
     let out = tokio::process::Command::new(brew).args(["install", "rclone"]).stdin(Stdio::null()).output().await;
     match out {
         Ok(o) if o.status.success() => {
-            core.logs.info(format!("פלט התקנת Homebrew: {}", String::from_utf8_lossy(&o.stdout).trim()));
+            core.logs.info(tr!("פלט התקנת Homebrew: {}", "Homebrew output: {}", String::from_utf8_lossy(&o.stdout).trim()));
             core.rclone.detect(Some("/opt/homebrew/bin/rclone".into())).await;
-            json!({ "success": true, "message": "ההתקנה הושלמה בהצלחה" })
+            json!({ "success": true, "message": tr!("ההתקנה הושלמה בהצלחה", "Installed") })
         }
         Ok(o) => {
-            let m = crate::paths::friendly_exec_error(&String::from_utf8_lossy(&o.stderr), "ההתקנה נכשלה");
-            core.logs.error(format!("שגיאה בהתקנת Homebrew: {m}"));
+            let m = crate::paths::friendly_exec_error(&String::from_utf8_lossy(&o.stderr), &tr!("ההתקנה נכשלה", "Installation failed"));
+            core.logs.error(tr!("שגיאה בהתקנת Homebrew: {m}", "Homebrew installation failed: {m}"));
             json!({ "success": false, "message": m })
         }
         Err(e) => {
-            core.logs.error(format!("שגיאה בהתקנת Homebrew: {e}"));
+            core.logs.error(tr!("שגיאה בהתקנת Homebrew: {e}", "Homebrew installation failed: {e}"));
             json!({ "success": false, "message": e.to_string() })
         }
     }

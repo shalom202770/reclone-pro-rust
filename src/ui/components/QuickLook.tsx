@@ -66,7 +66,7 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
   origin: (item: RcloneItem) => DOMRect | null;
   onIndex: (i: number) => void; onClose: () => void; onOpen: (item: RcloneItem) => void;
 }) => {
-  const { t } = useTranslation();
+  const { t, isRtl } = useTranslation();
   const item = items[index];
   const [pv, setPv] = useState<Preview | null>(null);
   const [sharp, setSharp] = useState(false); // the real content is ready: drop the blurred stand-in
@@ -114,13 +114,15 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT') return;
       if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); close(); return; }
-      // RTL app: the arrow pointing left is "next", like reading order
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); if (index < items.length - 1) onIndex(index + 1); }
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); if (index > 0) onIndex(index - 1); }
+      // "next" is the arrow in reading order: left in Hebrew, right in English
+      const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
+      const prevKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
+      if (e.key === nextKey || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); if (index < items.length - 1) onIndex(index + 1); }
+      if (e.key === prevKey || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); if (index > 0) onIndex(index - 1); }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [index, items.length, onIndex, close]);
+  }, [index, items.length, onIndex, close, isRtl]);
 
   const openBtn = local && !item.IsDir && (
     <button onClick={() => onOpen(item)} className="flex items-center gap-2 rounded-md border border-white/[0.14] px-3.5 py-1.5 text-[13px] text-zinc-200 transition-colors hover:bg-white/[0.07]"><ExternalLink size={14} strokeWidth={1.5} />{t('preview.openApp')}</button>
@@ -198,8 +200,8 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
           {body()}
           {items.length > 1 && (
             <>
-              <button onClick={() => onIndex(index - 1)} disabled={index === 0} aria-label={t('preview.prev')} title={t('preview.prev')} className={`${edgeBtn} right-2`}><ChevronRight size={18} strokeWidth={1.8} /></button>
-              <button onClick={() => onIndex(index + 1)} disabled={index >= items.length - 1} aria-label={t('preview.next')} title={t('preview.next')} className={`${edgeBtn} left-2`}><ChevronLeft size={18} strokeWidth={1.8} /></button>
+              <button onClick={() => onIndex(index - 1)} disabled={index === 0} aria-label={t('preview.prev')} title={t('preview.prev')} className={`${edgeBtn} start-2`}><ChevronRight size={18} strokeWidth={1.8} className="ltr:-scale-x-100" /></button>
+              <button onClick={() => onIndex(index + 1)} disabled={index >= items.length - 1} aria-label={t('preview.next')} title={t('preview.next')} className={`${edgeBtn} end-2`}><ChevronLeft size={18} strokeWidth={1.8} className="ltr:-scale-x-100" /></button>
             </>
           )}
         </div>

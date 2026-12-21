@@ -74,8 +74,7 @@ html, body, #root {
 body {
   font-family: var(--app-font, -apple-system), BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, "Noto Sans Hebrew", sans-serif;
   font-size: 13px;
-  direction: rtl;
-  text-align: right;
+  /* direction comes from <html dir>, set from the chosen language (Hebrew: rtl, English: ltr) */
   color: rgb(var(--c-text));
   background: transparent !important; /* the window itself is see-through on macOS; surfaces paint their own colour */
 }
