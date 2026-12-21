@@ -2,6 +2,11 @@
 
 <div dir="rtl">
 
+> **ב-Mac, בפעם הראשונה:** התוכנה עוד לא רשומה אצל Apple, ולכן ה-Mac חוסם אותה בפתיחה הראשונה. זה קורה רק פעם אחת:
+> 1. פותחים את התוכנה, ובהודעה שמופיעה לוחצים **סיום**.
+> 2. נכנסים ל**הגדרות המערכת** ← **פרטיות ואבטחה**, גוללים למטה ולוחצים **פתח בכל זאת** ליד Reclone Pro Rust.
+> 3. מאשרים עם הסיסמה של ה-Mac או טביעת האצבע, ולוחצים שוב **פתח בכל זאת**.
+
 הגרסה הראשונה של Reclone Pro במהדורת Rust + Tauri. הממשק והיכולות כמו בגרסה 1.0.7 של Electron, והמנוע מתחת נכתב מחדש ב-Rust. מהדורת Electron נשארת וממשיכה לקבל גרסאות משלה. למהדורת Rust יש מספור משלה, שמתחיל כאן ב-1.0.0.
 
 האפליקציה מותקנת בשם **Reclone Pro Rust**, כך שאפשר להחזיק אותה ליד מהדורת Electron. שתיהן משתמשות באותם חשבונות rclone, וההגדרות של כל אחת נפרדות. העדכונים מגיעים רק מהמאגר הזה: מהדורה אחת אף פעם לא מתקינה את השנייה.
@@ -19,7 +24,7 @@
 
 ### ידוע
 
-- ב-Mac הגרסה עדיין לא חתומה על ידי Apple, ובפתיחה הראשונה צריך לאשר אותה: הגדרות המערכת ← פרטיות ואבטחה ← "פתח בכל זאת" (הפירוט ב-README).
+- ב-Mac הגרסה עדיין לא חתומה על ידי Apple, ובפתיחה הראשונה צריך לאשר אותה בהגדרות המערכת (השלבים למעלה).
 - חיפוש, סנכרון וכללים אוטומטיים נבדקו על תיקיות במחשב, ועוד לא על כל ספקי הענן.
 - עדיין אי אפשר לערוך חשבון קיים מתוך האפליקציה.
 - ביטול גרירה עם Escape מעל תיקייה מעתיק את הקבצים לשם ב-macOS וב-Windows.
@@ -42,6 +47,11 @@
 
 ## English
 
+> **On a Mac, the first time:** the app is not registered with Apple yet, so macOS blocks it the first time you open it. This happens only once:
+> 1. Open the app and click **Done** on the message.
+> 2. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Reclone Pro Rust.
+> 3. Confirm with your Mac password or Touch ID, then click **Open Anyway** again.
+
 First release of the Rust + Tauri edition of Reclone Pro. Same interface and features as Reclone Pro 1.0.7 (Electron); the engine underneath is rewritten in Rust. The Electron edition is not replaced and keeps getting its own releases. The Rust edition is numbered on its own, starting here at 1.0.0.
 
 It installs as **Reclone Pro Rust**, so it can sit next to the Electron edition. Both use the same rclone accounts; their app settings are separate. Updates come only from this repository: neither edition ever installs the other.
@@ -59,7 +69,7 @@ It installs as **Reclone Pro Rust**, so it can sit next to the Electron edition.
 
 ### Known issues
 
-- The macOS build is not signed or notarized by Apple. On first start use System Settings → Privacy & Security → Open Anyway (steps in the README).
+- The macOS build is not signed or notarized by Apple. It has to be allowed once in System Settings (steps at the top).
 - Search, sync and automatic rules were tested on local folders, not yet on every cloud provider.
 - An existing account cannot be edited in the app yet.
 - Cancelling a drag with Escape over a folder copies the files there on macOS and Windows.

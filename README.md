@@ -51,8 +51,9 @@
 ה-Mac עשוי לחסום את התוכנה בפתיחה הראשונה, כי היא עדיין לא רשומה אצל Apple. זה קורה רק פעם אחת:
 
 1. פותחים את הקובץ שהורד וגוררים את **Reclone Pro Rust** לתיקיית **יישומים**.
-2. פותחים את התוכנה. מופיעה הודעה שאי אפשר לאמת אותה. סוגרים את ההודעה.
+2. פותחים את התוכנה. מופיעה הודעה שאי אפשר לאמת אותה. לוחצים **סיום**.
 3. פותחים **הגדרות המערכת** ← **פרטיות ואבטחה**, גוללים למטה, ולוחצים **פתח בכל זאת** ליד Reclone Pro Rust.
+4. מאשרים עם הסיסמה של ה-Mac או טביעת האצבע, ולוחצים שוב **פתח בכל זאת**.
 
 מעכשיו התוכנה תיפתח רגיל.
 
@@ -112,7 +113,7 @@ Also: search a whole account by name, share a file with a link in one click, and
 
 **Download:** go to [Releases](https://github.com/shalom202770/reclone-pro-rust/releases) and pick the file for your computer: `aarch64.dmg` for a Mac with an Apple chip (M1 or later), `x64.dmg` for an older Intel Mac, `x64-setup.exe` for Windows, `arm64-setup.exe` for Windows on ARM, `.AppImage` or `.deb` for Linux.
 
-**First start on a Mac:** macOS may block the app the first time, because it is not registered with Apple yet. Open it once and close the message, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Only needed once.
+**First start on a Mac:** macOS may block the app the first time, because it is not registered with Apple yet. Open it once and click **Done** on the message, then go to **System Settings → Privacy & Security**, click **Open Anyway** next to Reclone Pro Rust, and confirm with your password or Touch ID. Only needed once.
 
 **Getting started:** on first start the app offers to download Rclone, the part that talks to cloud services. Then add an account in **Settings → Accounts → Add account**; your browser opens to sign in.
 
