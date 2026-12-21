@@ -1,0 +1,112 @@
+# Builds Reclone Pro Rust for every system and puts the files in a DRAFT release, which is published by hand after
+# a check. Runs on a tag like tauri-v1.0.7, or from the Actions tab.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions), set by the owner:
+#   TAURI_SIGNING_PRIVATE_KEY           the minisign private key (the file ~/.tauri/reclone-pro.key)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (empty if it has none)
+# The matching public key is in src-tauri/tauri.conf.json.
+name: Release (Tauri)
+
+on:
+  push:
+    tags: ['tauri-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Apple Silicon
+            runner: macos-latest
+            target: aarch64-apple-darwin
+          - name: macOS Intel
+            runner: macos-latest
+            target: x86_64-apple-darwin
+          - name: Windows x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: Windows ARM
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+          - name: Linux x64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      # ring and aws-lc (TLS) need Clang to build for Windows on ARM
+      - name: LLVM for Windows ARM
+        if: matrix.target == 'aarch64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files\LLVM\bin\clang.exe')) {
+            $msi = "$env:RUNNER_TEMP\llvm.msi"
+            Invoke-WebRequest 'https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-woa64.msi' -OutFile $msi
+            if ((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower() -ne '08098714c6cde071a01fd1b92b57fcd17bee3303d98fa7067595989f65606b0f') { throw 'LLVM checksum mismatch' }
+            Start-Process msiexec.exe -Wait -ArgumentList '/i', $msi, '/qn', '/norestart'
+          }
+          'C:\Program Files\LLVM\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ${{ matrix.target }}
+
+      - run: npm ci --no-audit --no-fund
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: tauri-v__VERSION__
+          releaseName: Reclone Pro Rust __VERSION__
+          releaseBody: Release notes are added when the draft is published (docs/publish/RELEASE-NOTES-tauri-v__VERSION__.md).
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          # tauri.release.conf.json turns on the signed updater files (needs the signing key secrets)
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: SHA256SUMS.txt for every file of the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          TAG="tauri-v$VERSION"
+          mkdir assets && cd assets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*' --skip-existing
+          rm -f SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber

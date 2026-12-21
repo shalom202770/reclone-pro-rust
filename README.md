@@ -1,96 +1,122 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/logo-light.png">
-    <img alt="Reclone Pro" src="./docs/assets/logo-light.png" width="280">
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/publish/assets/logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="./docs/publish/assets/logo-light.png">
+    <img alt="Reclone Pro" src="./docs/publish/assets/logo-light.png" width="200">
   </picture>
 </p>
 
-# Reclone Pro
+<div dir="rtl">
 
-**Reclone Pro** is a high-performance, professional-grade desktop application for macOS inspired by **ForkLift** and **Air Explorer**, serving as a feature-rich, native GUI wrapper for [Rclone](https://rclone.org).
+# Reclone Pro Rust
+
+**תוכנה לניהול קבצים בענן ובמחשב, במקום אחד.**
+
+רואים את Google Drive, OneDrive, Dropbox ושירותי ענן נוספים ליד התיקיות שבמחשב, ומעבירים קבצים ביניהם בגרירה, כמו בסייר הקבצים הרגיל.
+
+התוכנה בעברית. אפשר לעבור לאנגלית בהגדרות.
+
+[English below](#english)
+
+</div>
+
+<p align="center"><img src="./docs/publish/assets/screenshot.png" alt="התוכנה פתוחה: שני חלונות, חשבון ענן בכל צד" width="860"></p>
+
+<div dir="rtl">
+
+## מה אפשר לעשות
+
+- **לראות שני מקומות זה ליד זה.** למשל: Google Drive מצד אחד והמחשב מהצד השני.
+- **להעביר קבצים בגרירה.** בין הענן למחשב, בין שני חשבונות ענן, או מתוך תיקייה רגילה במחשב.
+- **לעקוב אחרי ההעברות.** רואים כמה זמן נשאר, ואפשר לעצור, להמשיך או לבטל.
+- **להציץ בקובץ בלי לפתוח אותו.** לוחצים על מקש הרווח ורואים תמונה, סרטון, PDF או טקסט. גם קבצים שנמצאים בענן.
+- **לחפש קובץ לפי שם** בכל החשבון.
+- **לשתף קובץ בקישור** שאפשר לשלוח לכל אחד.
+- **לסנכרן תיקייה.** לפני שמשהו משתנה, התוכנה מראה בדיוק מה היא עומדת לעשות.
+
+**הקבצים שלך שמורים:** העתקה רגילה אף פעם לא כותבת על קובץ שכבר קיים, ופעולות מסוכנות (כמו מחיקה של כל החשבון) חסומות.
+
+## הורדה והתקנה
+
+נכנסים לדף [ההורדות](https://github.com/shalom202770/reclone-pro-rust/releases) ובוחרים את הקובץ שמתאים למחשב:
+
+| המחשב שלך | הקובץ להורדה |
+|---|---|
+| Mac עם מעבד Apple (M1 ומעלה) | הקובץ שנגמר ב-`aarch64.dmg` |
+| Mac ישן יותר עם מעבד Intel | הקובץ שנגמר ב-`x64.dmg` |
+| Windows (רוב המחשבים) | הקובץ שנגמר ב-`x64-setup.exe` |
+| Linux | הקובץ שנגמר ב-`.AppImage` |
+
+לא בטוחים איזה Mac יש לכם? לוחצים על התפוח בפינה של המסך ← "אודות Mac הזה". אם כתוב Apple M משהו, זה מעבד Apple.
+
+### בפעם הראשונה ב-Mac
+
+ה-Mac עשוי לחסום את התוכנה בפתיחה הראשונה, כי היא עדיין לא רשומה אצל Apple. זה קורה רק פעם אחת:
+
+1. פותחים את הקובץ שהורד וגוררים את **Reclone Pro Rust** לתיקיית **יישומים**.
+2. פותחים את התוכנה. מופיעה הודעה שאי אפשר לאמת אותה. סוגרים את ההודעה.
+3. פותחים **הגדרות המערכת** ← **פרטיות ואבטחה**, גוללים למטה, ולוחצים **פתח בכל זאת** ליד Reclone Pro Rust.
+
+מעכשיו התוכנה תיפתח רגיל.
+
+## איך מתחילים
+
+1. **בפתיחה הראשונה** התוכנה בודקת אם יש במחשב את Rclone, הרכיב שמתחבר לשירותי הענן. אם אין, היא מציעה להוריד אותו. לוחצים אישור, וזה לוקח כמה שניות.
+2. **מוסיפים חשבון ענן:** הגדרות ← חשבונות ← הוספת חשבון. בוחרים שירות (למשל Google Drive), והדפדפן נפתח להתחברות.
+3. **זהו.** החשבון מופיע בצד, ואפשר להתחיל לעבוד.
+
+## עדכונים
+
+התוכנה מתעדכנת מתוכה: **הגדרות ← עדכוני תוכנה**. אם יש גרסה חדשה, לוחצים **הורד עדכון** ואז **התקן והפעל מחדש**.
+
+## מה עוד לא עובד
+
+- עדיין אי אפשר לערוך חשבון קיים. אפשר למחוק אותו ולהוסיף מחדש.
+- חיפוש וסנכרון עוד לא נבדקו על כל שירותי הענן.
+
+נתקלתם בבעיה? [ספרו לנו כאן](https://github.com/shalom202770/reclone-pro-rust/issues), ותכתבו מה עשיתם ומה קרה.
+
+</div>
+
+<details>
+<summary><b>למתקדמים</b></summary>
+
+<div dir="rtl">
+
+- זו מהדורת Rust + Tauri של [Reclone Pro](https://github.com/shalom202770/reclone-pro). הממשק זהה, המנוע שונה, והתוכנה קטנה בהרבה.
+- החשבונות נשמרים בקובץ `rclone.conf` של rclone, כך שהם עובדים גם בפקודת `rclone` בטרמינל ובמהדורת Electron.
+- rclone ו-ffmpeg לא נמצאים בתוך ההורדה. הם יורדים מהאתרים הרשמיים כשמבקשים, ונבדקים מול טביעת האצבע (SHA-256) של המפרסם.
+- התוכנה מדברת עם rclone רק בתוך המחשב (`127.0.0.1`, עם סיסמה שמתחלפת בכל הפעלה).
+- גרסאות נוספות: Windows על ARM (`arm64-setup.exe`) ו-Linux בפורמט `.deb`.
+- בדיקת קובץ שהורד: `shasum -a 256 <קובץ>` ב-Mac וב-Linux, `Get-FileHash <קובץ>` ב-Windows. משווים לטביעת האצבע שבדף ההורדות.
+- בנייה מהקוד: Rust 1.94 ומעלה ו-Node.js 22 ומעלה, ואז `npm ci` ו-`npm run tauri:build`.
+- רישיון: MIT. ‏rclone ו-ffmpeg שומרים על הרישיונות שלהם.
+
+</div>
+</details>
 
 ---
 
-## Features
+<a id="english"></a>
 
-### 🗂️ Dual-Pane Split View File Explorer
-- **Toggleable Side-by-Side Dual View**: Compare Remote Cloud vs. Local Mac or Remote vs. Remote.
-- **View Mode Switcher**: Dense Table List View with metadata (Name, Size, Type, Date Modified) and Grid/Card View.
-- **Dynamic File Operations**: Real-time search filtering, sortable column headers, clickable breadcrumbs, folder creation (`mkdir`), item deletion, and multi-selection.
-- **Drag & Drop Transfers**: Drag files across panes or click **Copy** to initiate transfers with automatic destination resolution.
+## English
 
-### 🌐 Remote Cloud Management
-- Auto-detects configured Rclone remotes (`rclone listremotes`) including Google Drive, OneDrive, Amazon S3, Dropbox, Box, WebDAV, SFTP, etc.
-- Native, high-performance Local Mac file browser integration with system directory navigation.
-- Status indicators and built-in simulation fallback mode when Rclone CLI is not yet installed.
+**A file manager for your cloud storage and your computer, in one place.**
 
-### ⚡ Live Transfer Queue & Speed Manager (Bottom Panel)
-- Real-time aggregate throughput counter (e.g. `45.2 MB/s`) with live pulse indicator.
-- Per-file progress bars, percentage, transferred/total bytes, speed, and dynamic ETA estimation.
-- Interactive individual controls: **Pause**, **Resume**, and **Cancel** transfers.
-- Batch queue management: **Pause All**, **Resume All**, and **Clear Done**.
+See Google Drive, OneDrive, Dropbox and other cloud services next to the folders on your computer, and move files between them by dragging, like in Finder or File Explorer.
 
-### ⚙️ Performance & Bandwidth Controls (Settings)
-- Parallel Transfers Slider (`--transfers` from 1 to 16 workers).
-- Bandwidth Limiter (`--bwlimit` options: Unlimited, 5MB/s, 10MB/s, 20MB/s, 50MB/s, 100MB/s).
-- Checkers tuning (`--checkers` from 1 to 32).
-- Fast-List directory scan toggle (`--fast-list`).
-- Rclone executable path locator with one-click **Auto Detect**.
-- Integrated Terminal Activity Log drawer for raw CLI output and error debugging.
+The app is in Hebrew by default. Switch to English in **Settings → Appearance & language**; the whole window then reads left to right.
 
----
+**What you can do:** see two places side by side · drag files between the cloud and your computer · follow transfers and pause, resume or cancel them · press Space to preview a picture, video, PDF or text, even in the cloud · search a whole account by name · share a file with a link · sync a folder, after seeing exactly what will change. A normal copy never overwrites a file that already exists.
 
-## Getting Started
+**Download:** go to [Releases](https://github.com/shalom202770/reclone-pro-rust/releases) and pick the file for your computer: `aarch64.dmg` for a Mac with an Apple chip (M1 or later), `x64.dmg` for an older Intel Mac, `x64-setup.exe` for Windows, `.AppImage` for Linux.
 
-### Development Mode
-```bash
-npm run dev
-```
-Starts Vite dev server with Hot Module Replacement (HMR) and opens the frameless macOS Electron window.
+**First start on a Mac:** macOS may block the app the first time, because it is not registered with Apple yet. Open it once and close the message, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Only needed once.
 
-### Build Standalone macOS `.app`
-```bash
-npm run package:app
-```
-Builds the completely self-contained `.app` executable inside `release/mac-arm64/Reclone Pro.app`. It requires **no background dev server** or node process to run.
+**Getting started:** on first start the app offers to download Rclone, the part that talks to cloud services. Then add an account in **Settings → Accounts → Add account**; your browser opens to sign in.
 
-To launch the compiled app:
-```bash
-open "release/mac-arm64/Reclone Pro.app"
-```
+**Updates:** **Settings → Software updates**, then **Download update** and **Install & restart**.
 
-### Build DMG Installer
-```bash
-npm run package:mac
-```
+**Not yet:** editing an existing account (remove it and add it again); search and sync are not yet tested on every cloud service. Found a problem? [Tell us](https://github.com/shalom202770/reclone-pro-rust/issues) what you did and what happened.
 
----
-
-## 🍏 macOS Gatekeeper ("File is Damaged" Warning)
-
-Because Reclone Pro is an open-source project and not signed with an expensive Apple Developer ID certificate, macOS Gatekeeper may show a warning:
-> *"Reclone Pro is damaged and can't be opened. You should move it to the Trash."*
-
-You can easily bypass this in one of two ways:
-
-### Option 1: Right-Click (Finder)
-1. In `/Applications`, **Right-Click** (or `Control` + Click) on **Reclone Pro.app**.
-2. Select **Open** from the context menu.
-3. In the dialog that appears, click **Open** to confirm.
-
-### Option 2: Terminal Command
-Run the following command in Terminal to clear Apple's quarantine flag:
-```bash
-sudo xattr -cr /Applications/Reclone\ Pro.app
-```
-
----
-
-## Tech Stack
-- **Desktop Runtime**: Electron 33 (Main/Preload/IPC Architecture with macOS `hiddenInset` Title Bar)
-- **Frontend Framework**: React 19 + TypeScript + Vite 6
-- **Styling**: Tailwind CSS with shadcn/ui design tokens (`#0a0a0c` dark mode + Apple San Francisco typography)
-- **Icons**: Lucide React
-- **Packaging**: electron-builder
-- **Rclone Engine**: Node.js `child_process` (`spawn` / `exec`) with real-time stats streaming and local filesystem fallback
+License: MIT.
