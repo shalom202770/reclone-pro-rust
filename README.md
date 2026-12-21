@@ -26,13 +26,9 @@
 
 ## מה אפשר לעשות
 
-- **לראות שני מקומות זה ליד זה.** למשל: Google Drive מצד אחד והמחשב מהצד השני.
-- **להעביר קבצים בגרירה.** בין הענן למחשב, בין שני חשבונות ענן, או מתוך תיקייה רגילה במחשב.
-- **לעקוב אחרי ההעברות.** רואים כמה זמן נשאר, ואפשר לעצור, להמשיך או לבטל.
-- **להציץ בקובץ בלי לפתוח אותו.** לוחצים על מקש הרווח ורואים תמונה, סרטון, PDF או טקסט. גם קבצים שנמצאים בענן.
-- **לחפש קובץ לפי שם** בכל החשבון.
-- **לשתף קובץ בקישור** שאפשר לשלוח לכל אחד.
-- **לסנכרן תיקייה.** לפני שמשהו משתנה, התוכנה מראה בדיוק מה היא עומדת לעשות.
+<p align="center"><img src="./docs/publish/assets/features.png" alt="שני חלונות זה לצד זה · כל החשבונות במקום אחד · הצצה במקש רווח · סנכרון עם בדיקה מראש · העברות אוטומטיות · איחוד חשבונות" width="860"></p>
+
+ועוד: חיפוש קובץ לפי שם בכל החשבון, קישור שיתוף בלחיצה אחת, ורשימת העברות שאפשר לעצור, להמשיך או לבטל בה.
 
 **הקבצים שלך שמורים:** העתקה רגילה אף פעם לא כותבת על קובץ שכבר קיים, ופעולות מסוכנות (כמו מחיקה של כל החשבון) חסומות.
 
@@ -107,7 +103,11 @@ See Google Drive, OneDrive, Dropbox and other cloud services next to the folders
 
 The app is in Hebrew by default. Switch to English in **Settings → Appearance & language**; the whole window then reads left to right.
 
-**What you can do:** see two places side by side · drag files between the cloud and your computer · follow transfers and pause, resume or cancel them · press Space to preview a picture, video, PDF or text, even in the cloud · search a whole account by name · share a file with a link · sync a folder, after seeing exactly what will change. A normal copy never overwrites a file that already exists.
+<p align="center"><img src="./docs/publish/assets/screenshot-en.png" alt="The app in English: two panes, a cloud account on each side" width="860"></p>
+
+<p align="center"><img src="./docs/publish/assets/features-en.png" alt="Two panes side by side · All your accounts in one place · Quick Look with Space · Sync with a preview · Automatic transfers · Combine accounts" width="860"></p>
+
+Also: search a whole account by name, share a file with a link in one click, and a transfers list where you can pause, resume or cancel. A normal copy never overwrites a file that already exists.
 
 **Download:** go to [Releases](https://github.com/shalom202770/reclone-pro-rust/releases) and pick the file for your computer: `aarch64.dmg` for a Mac with an Apple chip (M1 or later), `x64.dmg` for an older Intel Mac, `x64-setup.exe` for Windows, `.AppImage` for Linux.
 
