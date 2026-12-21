@@ -1,17 +1,19 @@
 import type { Backend } from '../../types/backend';
+import { isTauri, tauriBackend } from './backend.tauri';
 
 /**
  * The one door from the interface to the engine side of the app (Rclone, files, windows, updates).
  * Every component imports `backend` from here and never touches `window.electronAPI` itself, so another edition
  * (for example Rust + Tauri) only has to provide a different implementation of `Backend` (see `src/types/backend.ts`).
  *
- * Today the implementation is the Electron preload object. It is looked up on every call, so it still works if the
- * preload finishes a moment later. If no engine is there (the page opened in a plain browser):
+ * The implementation is the Electron preload object, or inside the Rust + Tauri edition `tauriBackend`
+ * (`backend.tauri.ts`). It is looked up on every call, so it still works if the preload finishes a moment later.
+ * If no engine is there (the page opened in a plain browser), or the Tauri edition does not have a member yet:
  *  - functions return a rejected promise (calls that return nothing do nothing),
  *  - `on…` subscriptions return a no-op unsubscribe,
  *  - `isMac` / `isWindows` are false.
  */
-const impl = (): Backend | undefined => window.electronAPI;
+const impl = (): Backend | undefined => window.electronAPI ?? (isTauri() ? (tauriBackend as Backend) : undefined);
 
 /** Calls that return nothing, so a missing engine cannot turn them into an unhandled rejection. */
 const FIRE_AND_FORGET = new Set(['windowMinimize', 'windowMaximize', 'windowClose', 'windowControl', 'installUpdate']);

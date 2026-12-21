@@ -16,9 +16,10 @@
   - Rclone and ffmpeg downloaded on demand into the app folder, SHA256-verified.
 
 ## Next, in order
-1. **Fix round + backend preparation.** Fix the findings in `docs/qa-baseline/QA-REPORT.md`, and add the bridge layer `src/ui/lib/backend.ts` (one `backend` object; components stop calling `window.electronAPI` directly; neutral types in `src/types/backend.ts` that the preload implements).
-2. **A separate parallel edition in Rust + Tauri**, behind the same `backend` interface, without replacing or deleting the Electron version (which stays complete and working).
-   Order: first finish step 1 (fix round + `backend.ts`) in this Electron project; only then open a separate folder / branch for the Rust copy, so both editions use the same UI.
+1. ~~Fix round + backend preparation~~ — done (`src/ui/lib/backend.ts`, neutral types in `src/types/backend.ts`). Electron locked at tag `electron-locked`.
+2. ~~Parallel Rust + Tauri edition~~ — built on branch `rust-tauri` behind the same `backend` interface, all 65 members, tested on macOS, Windows ARM64 and Linux ARM64 (see `TAURI_MIGRATION.md`).
+3. **First Tauri release:** the separate repository `shalom202770/reclone-pro-rust`, a GitHub Actions workflow (macOS arm64 + x64, Windows x64 + arm64, Linux AppImage / deb) with signed updater artifacts and `latest.json`, then the first release.
+4. **Editing an existing account** (needs a new command in both editions).
 
 ## Later (approved, not started)
 - More providers in Settings > Accounts (S3, WebDAV, SFTP need extra fields).
@@ -29,6 +30,6 @@
 
 ## Notes
 - Known: a Google Drive share link falls back to a direct link when rclone can't open public access (403).
-- Not yet checked on real cloud accounts: search, sync, rules. Rclone / ffmpeg downloads checked on macOS only.
-- Tests: `npm run test:e2e` (Playwright on the built Electron app, throw-away profile, fixtures in /tmp/reclone-e2e only).
+- Not yet checked on real cloud accounts: search, sync, rules. Rclone / ffmpeg downloads: Electron checked on macOS only, Tauri on macOS, Windows ARM64 and Linux ARM64.
+- Tests: `npm run test:e2e` (Playwright on the built Electron app, throw-away profile, fixtures in /tmp/reclone-e2e only). Tauri: `cargo test` + sandbox self-tests in `src-tauri/selftest/` (development build).
 - Publishing to GitHub (planned): how users get a Google Drive client_id (in-app wizard for a personal key vs. Reclone's own verified key), README + screenshots; the CI release workflow already exists.

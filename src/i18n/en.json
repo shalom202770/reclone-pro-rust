@@ -303,7 +303,7 @@
     "later": "Remind Me Later",
     "downloading": "Downloading update in background...",
     "downloadingDesc": "Downloading update files. You can continue working normally.",
-    "readyToInstall": "Update Ready to Install! 🚀",
+    "readyToInstall": "Update ready to install",
     "downloadedDesc": "The update was downloaded successfully. Restart to apply it now.",
     "restartAndInstall": "Restart & Install",
     "closeForNow": "Dismiss",

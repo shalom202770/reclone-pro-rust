@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Reclone Pro",
+        "width": 1360,
+        "height": 880,
+        "minWidth": 960,
+        "minHeight": 520,
+        "center": true,
+        "resizable": true,
+        "zoomHotkeysEnabled": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "transparent": true,
+        "windowEffects": { "effects": ["underWindowBackground"], "state": "active" }
+      }
+    ]
+  }
+}
