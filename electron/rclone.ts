@@ -1065,24 +1065,24 @@ export class RcloneManager {
         }
       }
 
-      this.log('command', `${this.rclonePath} ${args.join(' ')}`);
+      // never write a client secret or token to the log
+      this.log('command', `${this.rclonePath} ${args.map((a) => (/^(client_secret|token)=/i.test(a) ? a.replace(/=.*/, '=***') : a)).join(' ')}`);
 
       return new Promise<boolean>((resolve, reject) => {
         const proc = spawn(this.rclonePath, args, { env: process.env });
-        let urlOpened = false;
+        let urlLogged = false;
 
+        // rclone opens the sign-in page in the browser by itself ("config create" has no option to stop it). Opening it
+        // again made two pages share rclone's one local sign-in listener, and the one that reached it without a code
+        // ended the sign-in ("No code returned by remote server"). The link is only logged, in case no browser opened.
         const checkOutput = (data: Buffer) => {
           const text = data.toString();
-          this.log('info', `[Rclone Auth] ${text.trim()}`);
+          if (!/client_secret/i.test(text)) this.log('info', `[Rclone Auth] ${text.trim()}`);
 
-          // Look for OAuth URLs
           const match = text.match(/(https:\/\/(?:accounts\.google\.com|login\.microsoftonline\.com|www\.dropbox\.com)[^\s]+|http:\/\/127\.0\.0\.1:\d+[^\s]+|http:\/\/localhost:\d+[^\s]+)/i);
-          if (match && match[1] && !urlOpened) {
-            urlOpened = true;
-            this.log('info', `פותח דפדפן לאימות OAuth: ${match[1]}`);
-            if (this.onOpenUrlCallback) {
-              this.onOpenUrlCallback(match[1]);
-            }
+          if (match && match[1] && !urlLogged) {
+            urlLogged = true;
+            this.log('info', `אם הדפדפן לא נפתח, פתחו את הקישור הזה: ${match[1]}`);
           }
         };
 
@@ -1158,15 +1158,15 @@ export class RcloneManager {
     try {
       await new Promise<void>((resolve, reject) => {
         const proc = spawn(this.rclonePath, ['config', 'reconnect', `${name}:`, '--auto-confirm'], { env: process.env });
-        let urlOpened = false;
+        let urlLogged = false;
         const timer = setTimeout(() => { proc.kill(); reject(new Error('ההתחברות לקחה יותר מדי זמן')); }, 5 * 60 * 1000);
+        // rclone opens the sign-in page by itself; opening it a second time breaks the sign-in (see createRemote)
         const onData = (data: Buffer) => {
           const text = data.toString();
           const match = text.match(/(http:\/\/127\.0\.0\.1:\d+[^\s]*|http:\/\/localhost:\d+[^\s]*)/i);
-          if (match && !urlOpened) {
-            urlOpened = true;
-            this.log('info', 'פותח דפדפן לאימות מחדש');
-            this.onOpenUrlCallback?.(match[1]);
+          if (match && !urlLogged) {
+            urlLogged = true;
+            this.log('info', `אם הדפדפן לא נפתח, פתחו את הקישור הזה: ${match[1]}`);
           }
         };
         proc.stdout.on('data', onData);
