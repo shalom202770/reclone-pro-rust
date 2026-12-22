@@ -138,7 +138,7 @@ Completely replaces the bloated legacy Settings modal. Structured like modern ma
 - Google Drive allows two files with the same name in one folder: selection and keys use `Path + "\u0000" + ID`, never the path alone.
 
 ### Downloads of outside tools
-- Rclone and ffmpeg are not bundled. They are downloaded on request into the app's own folder (`userData/bin`), over https only, and verified against the publisher's SHA256 before unpacking. Rclone: downloads.rclone.org. ffmpeg: ffmpeg.martin-riedl.de (macOS, Linux), BtbN FFmpeg-Builds on GitHub (Windows, `gpl-shared`). The app prefers its own copy, then one installed on the computer.
+- Rclone and ffmpeg are not bundled. They are downloaded on request into the app's own folder (`userData/bin`), over https only, and verified against the publisher's SHA256 before unpacking. Rclone: downloads.rclone.org. ffmpeg: ffmpeg.martin-riedl.de (macOS, Linux), BtbN FFmpeg-Builds (Windows, `gpl-shared`). For BtbN never use the GitHub API's "latest release" (it flips to dated `autobuild-…` releases with different file names, and the API allows 60 requests an hour): read `releases/download/latest/checksums.sha256` and pick from it (`pick_windows_build` in `src-tauri/src/downloads.rs`, unit-tested). The first start of ffmpeg.exe can take ~10 s on Windows (antivirus scan), so the start check waits up to 30 s. The app prefers its own copy, then one installed on the computer.
 
 ### Working with the user
 - Before starting a large or complex stage, tell the user first so they can switch the model (they move to Opus for the hard parts).

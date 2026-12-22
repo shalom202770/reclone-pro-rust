@@ -1,6 +1,6 @@
 [package]
 name = "reclone-pro-rust"
-version = "1.0.3"
+version = "1.0.4"
 description = "Reclone Pro — Rust + Tauri edition (a parallel edition of the Electron app)"
 authors = ["Shalom Dovber Kripor"]
 license = "MIT"

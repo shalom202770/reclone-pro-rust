@@ -241,7 +241,8 @@ pub async fn ffmpeg_status(core: &Core) -> Value {
     {
         c.creation_flags(0x0800_0000);
     }
-    let version = match tokio::time::timeout(Duration::from_secs(8), c.output()).await {
+    // the first start of ffmpeg.exe can take ~10 s on Windows (antivirus scan)
+    let version = match tokio::time::timeout(Duration::from_secs(30), c.output()).await {
         // "ffmpeg version 9.1-https://www.martin-riedl.de ..." → "9.1"
         Ok(Ok(o)) if o.status.success() => String::from_utf8_lossy(&o.stdout)
             .lines()
@@ -255,6 +256,40 @@ pub async fn ffmpeg_status(core: &Core) -> Value {
     json!({ "found": !version.is_empty(), "path": p, "version": version, "own": own })
 }
 
+/// Fixed address of BtbN's rolling "latest" release (a plain download: no GitHub API call, no rate limit).
+const BTBN_BASE: &str = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest";
+
+/// Choose the Windows build from BtbN's `checksums.sha256` (one "<sha256>  <file name>" line per file).
+/// The newest stable-branch build (`ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip`) is preferred, the master build is the
+/// fallback. Returns the file name and its SHA256. `flavour` is `win64` or `winarm64`.
+fn pick_windows_build(checksums: &str, flavour: &str) -> Option<(String, String)> {
+    let mut files: Vec<(&str, String)> = Vec::new();
+    for line in checksums.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(sha), Some(name)) = (parts.next(), parts.next()) else { continue };
+        if sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+            files.push((name.trim_start_matches('*'), sha.to_lowercase()));
+        }
+    }
+    // "ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip" -> [9, 1]
+    let version_of = |name: &str| -> Option<Vec<u64>> {
+        let rest = name.strip_prefix("ffmpeg-n")?;
+        let (v, tail) = rest.split_once("-latest-")?;
+        let tail = tail.strip_prefix(flavour)?.strip_prefix("-gpl-shared-")?;
+        let ver = tail.strip_suffix(".zip")?;
+        if ver.is_empty() || !ver.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            return None;
+        }
+        v.split('.').map(|p| p.parse().ok()).collect()
+    };
+    let stable = files.iter().filter_map(|(n, sha)| version_of(n).map(|v| (v, *n, sha))).max_by(|a, b| a.0.cmp(&b.0));
+    if let Some((_, n, sha)) = stable {
+        return Some((n.to_string(), sha.clone()));
+    }
+    let master = format!("ffmpeg-master-latest-{flavour}-gpl-shared.zip");
+    files.iter().find(|(n, _)| *n == master).map(|(n, sha)| (n.to_string(), sha.clone()))
+}
+
 /// The download address and its expected SHA256 for this computer.
 async fn pick_ffmpeg_build() -> Result<(String, String, String), String> {
     let (os, arch) = os_arch();
@@ -264,34 +299,13 @@ async fn pick_ffmpeg_build() -> Result<(String, String, String), String> {
             "aarch64" => "winarm64",
             other => return Err(format!("No ready-made ffmpeg for Windows {other}")),
         };
-        let rel: Value = serde_json::from_str(&get_text("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest").await?).map_err(|e| e.to_string())?;
-        let assets: Vec<(String, String)> = rel
-            .get("assets")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| Some((x.get("name")?.as_str()?.to_string(), x.get("browser_download_url")?.as_str()?.to_string())))
-                    .collect()
-            })
-            .unwrap_or_default();
-        // newest stable "ffmpeg-n<version>-latest-<flavour>-gpl-shared-<x.y>.zip", else the master build
-        let version_of = |name: &str| -> Option<Vec<u64>> {
-            let rest = name.strip_prefix("ffmpeg-n")?;
-            let (v, tail) = rest.split_once("-latest-")?;
-            if !tail.starts_with(&format!("{flavour}-gpl-shared-")) || !tail.ends_with(".zip") {
-                return None;
-            }
-            v.split('.').map(|p| p.parse().ok()).collect()
+        // Read the file list from the fixed "latest" download address, never from the GitHub API: its "latest release"
+        // flips to dated `autobuild-…` releases whose file names differ, and the API allows only 60 requests an hour.
+        let sums = get_text(&format!("{BTBN_BASE}/checksums.sha256")).await?;
+        let Some((name, expected)) = pick_windows_build(&sums, flavour) else {
+            return Err("The ffmpeg download list has no Windows build for this computer".into());
         };
-        let stable = assets.iter().filter_map(|(n, u)| version_of(n).map(|v| (v, n, u))).max_by(|a, b| a.0.cmp(&b.0)).map(|(_, n, u)| (n.clone(), u.clone()));
-        let asset = stable.or_else(|| assets.iter().find(|(n, _)| *n == format!("ffmpeg-master-latest-{flavour}-gpl-shared.zip")).cloned());
-        let sums = assets.iter().find(|(n, _)| n == "checksums.sha256").map(|(_, u)| u.clone());
-        let (Some((name, url)), Some(sums)) = (asset, sums) else {
-            return Err("The ffmpeg release list did not contain a Windows build".into());
-        };
-        let text = get_text(&sums).await?;
-        let expected = text.lines().find(|l| l.trim().ends_with(&name)).and_then(|l| l.split_whitespace().next()).unwrap_or("").to_lowercase();
-        return Ok((url, expected, name));
+        return Ok((format!("{BTBN_BASE}/{name}"), expected, name));
     }
     let os_name = match os {
         "macos" => "macos",
@@ -373,6 +387,48 @@ pub async fn install_ffmpeg(core: &Core) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sums(names: &[&str]) -> String {
+        names.iter().enumerate().map(|(i, n)| format!("{}  {n}", format!("{:x}", i % 16).repeat(64))).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn windows_build_newest_stable_for_the_right_cpu() {
+        let l = sums(&[
+            "ffmpeg-master-latest-win64-gpl-shared.zip",
+            "ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip",
+            "ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip",
+            "ffmpeg-n9.1-latest-win64-gpl-9.1.zip",
+            "ffmpeg-n9.1-latest-winarm64-gpl-shared-9.1.zip",
+        ]);
+        assert_eq!(pick_windows_build(&l, "win64").unwrap().0, "ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip");
+        assert_eq!(pick_windows_build(&l, "winarm64").unwrap().0, "ffmpeg-n9.1-latest-winarm64-gpl-shared-9.1.zip");
+    }
+
+    #[test]
+    fn windows_build_compares_versions_as_numbers() {
+        let l = sums(&["ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip", "ffmpeg-n10.0-latest-win64-gpl-shared-10.0.zip"]);
+        assert_eq!(pick_windows_build(&l, "win64").unwrap().0, "ffmpeg-n10.0-latest-win64-gpl-shared-10.0.zip");
+    }
+
+    #[test]
+    fn windows_build_falls_back_to_master_and_ignores_dated_daily_names() {
+        let only_master = sums(&["ffmpeg-master-latest-win64-gpl-shared.zip", "ffmpeg-master-latest-win64-gpl.zip"]);
+        assert_eq!(pick_windows_build(&only_master, "win64").unwrap().0, "ffmpeg-master-latest-win64-gpl-shared.zip");
+        // the names of the dated autobuild release carry a commit hash and no "latest": no match, no wrong pick
+        let daily = sums(&["ffmpeg-n9.1-55-g7b14643730-win64-gpl-shared-9.1.zip", "ffmpeg-N-130566-g43ba638651-win64-gpl-shared.zip"]);
+        assert!(pick_windows_build(&daily, "win64").is_none());
+    }
+
+    #[test]
+    fn windows_build_returns_its_own_checksum_and_tolerates_odd_lines() {
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        let l = format!("{a} *ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip\r\n{b}  ffmpeg-master-latest-win64-gpl-shared.zip\r\nnot a line\r\n");
+        assert_eq!(pick_windows_build(&l, "win64"), Some(("ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip".to_string(), a)));
+        assert!(pick_windows_build("", "win64").is_none());
+        assert!(pick_windows_build("garbage", "win64").is_none());
+    }
 
     #[test]
     fn zip_slip_refused() {
