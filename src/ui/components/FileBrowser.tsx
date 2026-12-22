@@ -954,7 +954,9 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
         )}
 
         {!error && sorted.length > 0 && (
-          <div data-bg="1" style={{ height: virt.getTotalSize() + (viewMode === 'grid' ? GRID_PAD * 2 : 0), position: 'relative', width: '100%' }}>
+          // Rows are placed with `top`, not `transform`, and the whole area is rebuilt when the view changes: WebKit (the
+          // Tauri edition on macOS / Linux) kept painting removed, transformed list rows on top of the grid.
+          <div key={viewMode} data-bg="1" style={{ height: virt.getTotalSize() + (viewMode === 'grid' ? GRID_PAD * 2 : 0), position: 'relative', width: '100%' }}>
             {virt.getVirtualItems().map((v) => {
               if (viewMode === 'list') {
                 const idx = v.index;
@@ -967,7 +969,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
                     data-path={item.Path}
                     data-dir={item.IsDir ? '1' : undefined}
                     draggable
-                    style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: v.size, transform: `translateY(${v.start}px)` }}
+                    style={{ position: 'absolute', top: v.start, left: 0, width: '100%', height: v.size }}
                     onDragStart={(e) => onItemDragStart(e, item)}
                     onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
                     onClick={(e) => { e.stopPropagation(); selectIndex(idx, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey }); }}
@@ -994,7 +996,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
                   key={v.key}
                   data-bg="1"
                   style={{
-                    position: 'absolute', top: 0, left: 0, width: '100%', height: v.size, transform: `translateY(${v.start + GRID_PAD}px)`,
+                    position: 'absolute', top: v.start + GRID_PAD, left: 0, width: '100%', height: v.size,
                     display: 'grid', gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`, gap: GRID_GAP, padding: `0 ${GRID_PAD}px`, alignContent: 'start',
                   }}
                 >
