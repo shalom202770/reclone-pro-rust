@@ -78,9 +78,9 @@ export const GoogleKeyWizard = ({ driveAccounts, existingNames, onClose, onDone,
 
   const body = () => {
     switch (step) {
-      case 1: return (<><OpenBtn url={LINKS.project} /><ul className="space-y-2"><Instr>{t('uiKey.s1a')}</Instr><Instr>{t('uiKey.s1b')}</Instr><Instr>{t('uiKey.s1c')}</Instr></ul></>);
+      case 1: return (<><OpenBtn url={LINKS.project} /><ul className="space-y-2"><Instr>{t('uiKey.s1a')}</Instr><Instr>{t('uiKey.s1b')}</Instr><Instr>{t('uiKey.s1c')}</Instr></ul><Warn>{t('uiKey.s1d')}</Warn></>);
       case 2: return (<><OpenBtn url={LINKS.api} /><ul className="space-y-2"><Instr>{t('uiKey.s2a')}</Instr><Instr>{t('uiKey.s2b')}</Instr></ul><Warn>{t('uiKey.s2c')}</Warn></>);
-      case 3: return (<><OpenBtn url={LINKS.consent} /><ul className="space-y-2"><Instr>{t('uiKey.s3a')}</Instr><Instr>{t('uiKey.s3b')}</Instr><Instr>{t('uiKey.s3c')}</Instr></ul>
+      case 3: return (<><OpenBtn url={LINKS.consent} /><ul className="space-y-2"><Instr>{t('uiKey.s3a')}</Instr><Instr>{t('uiKey.s3b')}</Instr><Instr>{t('uiKey.s3c')}</Instr><Instr>{t('uiKey.s3f')}</Instr><Instr>{t('uiKey.s3g')}</Instr></ul>
         <div className="mt-4"><OpenBtn url={LINKS.audience} label={t('uiKey.openAudience')} /></div>
         <ul className="space-y-2"><Instr>{t('uiKey.s3d')}</Instr></ul><Warn>{t('uiKey.s3e')}</Warn></>);
       case 4: return (<><OpenBtn url={LINKS.client} /><ul className="space-y-2"><Instr>{t('uiKey.s4a')}</Instr><Instr>{t('uiKey.s4b')}</Instr><Instr>{t('uiKey.s4c')}</Instr></ul><Warn>{t('uiKey.s4e')}</Warn><div className="mt-2 text-[12px] leading-relaxed text-zinc-500">{t('uiKey.s4d')}</div></>);
