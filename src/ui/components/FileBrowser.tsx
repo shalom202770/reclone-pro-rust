@@ -4,6 +4,7 @@ import {
   ArrowDown, ArrowUp, ChevronDown, ChevronRight, Check, Cloud, Copy, ExternalLink, FolderPlus, HardDrive,
   Layers, Link2, Pencil, RefreshCw, Trash2, AlertTriangle, Info, Fingerprint, FileArchive, PackageOpen, Image as ImageIcon,
   Film, Music, FolderInput, ListOrdered, LayoutGrid, LayoutList, Upload, FileUp, FolderUp, ZoomIn, ZoomOut, MoveRight, Star, Eye,
+  Brush, FileText,
 } from 'lucide-react';
 import type { RcloneItem, RemoteInfo } from '../../types';
 import { useTranslation } from '../../i18n/context';
@@ -15,9 +16,14 @@ import { BatchRenameModal, ChecksumModal, DuplicatesModal, InfoModal } from './F
 import { requestFfmpeg } from './FfmpegSetup';
 import { addFavorite } from '../lib/favorites';
 import { QuickLook } from './QuickLook';
+import { ImageEditor } from './ImageEditor';
+import { picturesToPdf, PdfPicture } from '../lib/imagesPdf';
+import { exportPicture, newEdit } from '../lib/imageEdit';
+import { canBePdfPage, canEditPicture, openPicture, toBase64 } from '../lib/pictures';
 import { displayExt, dirname, isLocalRemote, joinPath, resolveCurrentDir, toCrumbs } from '../lib/paths';
 import { FRESH_MS, getCached, invalidateDir, invalidateRemote, putCached, signature } from '../lib/dirCache';
 import { backend } from '../lib/backend';
+import { knownThumb, loadThumb } from '../lib/thumbs';
 
 export type ViewMode = 'list' | 'grid';
 type SortKey = 'name' | 'size' | 'type' | 'date';
@@ -91,11 +97,8 @@ const formatDateTime = (iso: string) => {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 const errText = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e));
-
-// Tiles come and go while scrolling (virtualization), so remember thumbnails we already have.
-const thumbMemory = new Map<string, string>();
-const thumbKey = (remote: string, item: RcloneItem) => `${remote}\u0000${item.Path}\u0000${item.ModTime}`;
 
 /** One tile of the grid view; loads its thumbnail lazily once it scrolls into view. */
 const GridTile = ({
@@ -106,12 +109,12 @@ const GridTile = ({
   onDoubleClick: () => void; onContextMenu: (e: React.MouseEvent) => void;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const [thumb, setThumb] = useState<string | null>(() => thumbMemory.get(thumbKey(remote, item)) ?? null);
+  const [thumb, setThumb] = useState<string | null>(() => knownThumb(remote, item) ?? null);
   const cat = getFileCategory(item.Name, item.IsDir);
   const wantsThumb = cat === 'image' || cat === 'video';
 
   useEffect(() => {
-    const known = thumbMemory.get(thumbKey(remote, item));
+    const known = knownThumb(remote, item);
     setThumb(known ?? null);
     if (known || !wantsThumb) return;
     const el = ref.current;
@@ -120,13 +123,8 @@ const GridTile = ({
     const io = new IntersectionObserver((entries) => {
       if (!entries[0].isIntersecting) return;
       io.disconnect();
-      backend.getThumbnailUrl(remote, item.Path, item.ID)
-        .then((url) => {
-          if (!url) return;
-          if (thumbMemory.size > 800) thumbMemory.clear();
-          thumbMemory.set(thumbKey(remote, item), url);
-          if (!cancelled) setThumb(url);
-        })
+      loadThumb(remote, item)
+        .then((url) => { if (url && !cancelled) setThumb(url); })
         .catch(() => {});
     }, { rootMargin: '300px' });
     io.observe(el);
@@ -224,6 +222,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     | { kind: 'delete'; targets: RcloneItem[] }
     | { kind: 'info'; item: RcloneItem }
     | { kind: 'checksum'; item: RcloneItem }
+    | { kind: 'edit'; item: RcloneItem }
     | { kind: 'batch'; items: RcloneItem[] }
     | { kind: 'folderWith'; items: RcloneItem[] }
     | { kind: 'duplicates' }
@@ -549,6 +548,33 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
   const convertMedia = (item: RcloneItem, preset: 'mp4' | 'mp3' | 'web') =>
     runTool(t(local ? 'uiFiles.busyConvert' : 'uiFiles.busyConvertCloud'), () => backend.mediaConvert(item.Path, item.Path.replace(/\.[^.\\/]+$/, `_converted.${preset === 'mp3' ? 'mp3' : 'mp4'}`), preset, remote));
 
+  /** One PDF from the chosen pictures, a page for each, in the order they are listed. Saved next to them. */
+  const picturesPdf = async (chosen: RcloneItem[]) => {
+    const keys = new Set(chosen.map(selKey));
+    const pictures = sorted.filter((i) => keys.has(selKey(i)));
+    if (!pictures.length) return;
+    try {
+      const pages: PdfPicture[] = [];
+      for (const [i, pic] of pictures.entries()) {
+        setBusy(t('uiFiles.busyPdf', { n: i + 1, total: pictures.length }));
+        const { img, free } = await openPicture(remote, pic);
+        try {
+          const w = img.naturalWidth; const h = img.naturalHeight;
+          const scale = Math.min(1, 4000 / Math.max(w, h)); // sharp in print, without a huge file
+          const jpeg = await exportPicture(img, { ...newEdit(w, h), scale }, 'image/jpeg');
+          pages.push({ jpeg: new Uint8Array(await jpeg.arrayBuffer()), w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) });
+        } finally { free(); }
+      }
+      setBusy(t('uiFiles.busyPdfSave'));
+      const name = pictures.length === 1 ? pictures[0].Name.replace(/\.[^.]+$/, '') : t('uiFiles.pdfName');
+      const data = await toBase64(new Blob([picturesToPdf(pages)]));
+      const res = await backend.saveFileBytes(joinPath(dirname(pictures[0].Path), `${name}.pdf`, local), data, false, remote);
+      if (!res.success || !res.outputPath) throw new Error(res.error || t('uiFiles.toolFailed'));
+      onToast(t('uiFiles.pdfDone', { name: baseName(res.outputPath) }));
+    } catch (e) { onToast(`${t('uiFiles.toolFailed')}: ${errText(e).slice(0, 160)}`, 'error'); }
+    finally { setBusy(null); reload(); }
+  };
+
   const applyBatchRename = async (renames: Array<{ item: RcloneItem; newName: string }>) => {
     setDialog(null);
     setBusy(t('browser.busyRename'));
@@ -595,6 +621,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     }
     if (one && !one.IsDir) {
       out.push({ key: 'look', label: t('preview.menu'), icon: <Eye size={14} strokeWidth={1.5} />, onSelect: () => setLookAt(selKey(one)) });
+      if (canEditPicture(one)) out.push({ key: 'edit', label: t('imageEdit.menu'), icon: <Brush size={14} strokeWidth={1.5} />, onSelect: () => setDialog({ kind: 'edit', item: one }) });
     }
     if (one) {
       out.push({ key: 'share', label: t('browser.shareLink'), icon: <Link2 size={14} strokeWidth={1.5} />, onSelect: () => shareLink(one) });
@@ -610,6 +637,9 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     }
     if (targets.length > 1) {
       out.push({ key: 'batch', label: t('uiFiles.batchRename'), icon: <ListOrdered size={14} strokeWidth={1.5} />, onSelect: () => setDialog({ kind: 'batch', items: targets }) });
+    }
+    if (targets.length > 1 && targets.every(canBePdfPage)) {
+      out.push({ key: 'toPdf', label: t('uiFiles.toPdfMany', { count: targets.length }), icon: <FileText size={14} strokeWidth={1.5} />, onSelect: () => picturesPdf(targets) });
     }
     if (local) {
       out.push({ key: 'folderWith', label: t('uiFiles.folderWithSelection'), icon: <FolderInput size={14} strokeWidth={1.5} />, onSelect: () => setDialog({ kind: 'folderWith', items: targets }) });
@@ -629,6 +659,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
           if (ext !== 'jpg' && ext !== 'jpeg') out.push({ key: 'toJpeg', label: t('uiFiles.toJpeg'), icon: <ImageIcon size={14} strokeWidth={1.5} />, onSelect: () => convertImage(one, 'jpeg') });
           if (ext !== 'png') out.push({ key: 'toPng', label: t('uiFiles.toPng'), icon: <ImageIcon size={14} strokeWidth={1.5} />, onSelect: () => convertImage(one, 'png') });
         }
+        if (canBePdfPage(one)) out.push({ key: 'toPdf', label: t('uiFiles.toPdf'), icon: <FileText size={14} strokeWidth={1.5} />, onSelect: () => picturesPdf([one]) });
         if (cat === 'video') {
           out.push({ key: 'toMp4', label: t('uiFiles.toMp4'), icon: <Film size={14} strokeWidth={1.5} />, onSelect: () => convertMedia(one, 'mp4') });
           out.push({ key: 'toWeb', label: t('uiFiles.toWeb'), icon: <Film size={14} strokeWidth={1.5} />, onSelect: () => convertMedia(one, 'web') });
@@ -1060,6 +1091,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
         <QuickLook
           remote={remote} items={lookFiles} index={lookIndex} local={local}
           onIndex={lookGo} onClose={() => setLookAt(null)} onOpen={openItem}
+          onEdit={(it) => { setLookAt(null); setDialog({ kind: 'edit', item: it }); }}
           origin={(it) => {
             const el = Array.from(bodyRef.current?.querySelectorAll<HTMLElement>('[data-path]') ?? []).find((x) => x.dataset.path === it.Path);
             return el ? (el.querySelector('img, svg') ?? el).getBoundingClientRect() : null;
@@ -1067,6 +1099,12 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
         />
       )}
       {dialog?.kind === 'info' && <InfoModal remote={remote} item={dialog.item} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'edit' && (
+        <ImageEditor
+          remote={remote} item={dialog.item} onToast={onToast} onClose={() => setDialog(null)}
+          onSaved={(p) => { setDialog(null); onToast(t('imageEdit.saved', { name: baseName(p) })); reload(); }}
+        />
+      )}
       {dialog?.kind === 'checksum' && <ChecksumModal remote={remote} item={dialog.item} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'batch' && <BatchRenameModal items={dialog.items} existingNames={new Set(items.map((i) => i.Name))} onApply={applyBatchRename} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'duplicates' && <DuplicatesModal remote={remote} dir={currentDir} onDelete={deleteMany} onClose={() => setDialog(null)} />}

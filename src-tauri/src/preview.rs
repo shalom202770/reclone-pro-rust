@@ -119,6 +119,7 @@ pub async fn get_preview(core: &Core, remote: &str, file: &str, size: Option<f64
         } else {
             // video, sound, PDF and pictures are streamed (starts at once, any size); the rest is copied first
             if matches!(kind, "video" | "audio" | "pdf" | "image") && core.engine.usable() && core.engine.serve_endpoint().await.is_some() {
+                crate::stream::forget_if_old(remote, file);
                 return Ok(Preview { kind, url: Some(cloud_url(remote, file)), ..Default::default() });
             }
             if size.unwrap_or(0.0) > cloud_max(kind) {
@@ -173,6 +174,25 @@ pub async fn get_preview(core: &Core, remote: &str, file: &str, size: Option<f64
 
 const IMAGE_EXTS: &[&str] = &[".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico"];
 const VIDEO_EXTS: &[&str] = &[".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"];
+
+fn cloud_thumb_key(remote: &str, file: &str, file_id: Option<&str>) -> String {
+    match file_id {
+        Some(id) => format!("cloud_{}", id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect::<String>()),
+        None => format!("cloud_{}", sha_hex(&format!("{remote}:{file}"))),
+    }
+}
+
+/// A cloud picture was replaced by the app: remember the new one as its thumbnail (Google needs a while to make its own).
+pub async fn replace_cloud_thumb(core: &Core, remote: &str, file: &str, file_id: Option<&str>, bytes: &[u8]) {
+    let _ = tokio::fs::create_dir_all(&core.thumb_dir).await;
+    let _ = tokio::fs::remove_file(core.thumb_dir.join(format!("{}.jpg", cloud_thumb_key(remote, file, None)))).await;
+    let cached = core.thumb_dir.join(format!("{}.jpg", cloud_thumb_key(remote, file, file_id)));
+    if IMAGE_EXTS.contains(&ext_lower(file).as_str()) && bytes.len() <= 20 * 1024 * 1024 {
+        let _ = tokio::fs::write(&cached, bytes).await;
+    } else {
+        let _ = tokio::fs::remove_file(&cached).await;
+    }
+}
 
 /// A small picture for the list / grid, or `None` (the file icon is shown).
 pub async fn thumbnail(core: &Core, remote: &str, file: &str, file_id: Option<String>) -> Option<String> {
@@ -247,10 +267,7 @@ pub async fn thumbnail(core: &Core, remote: &str, file: &str, file_id: Option<St
     }
 
     // cloud: a Google Drive thumbnail, or for other providers a copy of the picture itself
-    let key = match &file_id {
-        Some(id) => format!("cloud_{}", id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect::<String>()),
-        None => format!("cloud_{}", sha_hex(&format!("{remote}:{file}"))),
-    };
+    let key = cloud_thumb_key(remote, file, file_id.as_deref());
     let cached = dir.join(format!("{key}.jpg"));
     if cached.exists() {
         return url(&cached);

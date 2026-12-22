@@ -253,6 +253,13 @@ ipcMain.on('window:control', (_event, action) => {
   if (action === 'close') mainWindow?.close();
 });
 
+// The app's window in or out of full screen (Quick Look); answers whether it was in full screen before.
+ipcMain.handle('window:fullscreen', (_event, on: boolean) => {
+  const was = mainWindow?.isFullScreen() ?? false;
+  if (was !== !!on) mainWindow?.setFullScreen(!!on);
+  return was;
+});
+
 // Remotes & Files IPC Handlers
 ipcMain.handle('rclone:list-remotes', async () => {
   return await rclone.listRemotes();
@@ -542,6 +549,79 @@ ipcMain.handle('media:convert', async (_event, { inputPath, outputPath, preset, 
     return { success: true };
   } catch (e: any) {
     return { success: false, error: asConversionError(e, 'ffmpeg') };
+  }
+});
+
+/** "photo.jpg" -> "photo (2).jpg", … the first name `taken` says is free. */
+function freeName(p: string, taken: (x: string) => boolean): string {
+  if (!taken(p)) return p;
+  const m2 = p.match(/^(.*[^/\\])(\.[^./\\]+)$/);
+  const [base, ext] = m2 ? [m2[1], m2[2]] : [p, ''];
+  for (let n = 2; n < 10000; n++) { const c = `${base} (${n})${ext}`; if (!taken(c)) return c; }
+  return `${base} (copy)${ext}`;
+}
+
+/** Write next to the target first and swap it in, so a full disk or a crash never leaves a half-written original. */
+async function writeAtomic(target: string, bytes: Buffer): Promise<void> {
+  const real = await fs.promises.realpath(target).catch(() => target); // keep a symlink a symlink
+  const tmp = path.join(path.dirname(real), `.reclone-save-${crypto.randomBytes(6).toString('hex')}`);
+  try {
+    const mode = await fs.promises.stat(real).then((st) => st.mode).catch(() => undefined);
+    await fs.promises.writeFile(tmp, bytes);
+    if (mode !== undefined) await fs.promises.chmod(tmp, mode).catch(() => {});
+    await fs.promises.rename(tmp, real);
+  } catch (e) {
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+const cloudThumbPath = (remote: string, filePath: string, fileId?: string) => path.join(THUMB_CACHE_DIR, `${fileId
+  ? `cloud_${fileId.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+  : `cloud_${crypto.createHash('md5').update(`${remote}:${filePath}`).digest('hex')}`}.jpg`);
+
+// Bytes made in the page (edited pictures, PDFs from pictures): saved on this computer or uploaded to the cloud.
+// Without `overwrite` a taken name gets " (2)" instead of being replaced.
+ipcMain.handle('file:saveBytes', async (_event, { filePath, dataBase64, overwrite, remote: rem, fileId }: { filePath: string; dataBase64: string; overwrite: boolean; remote?: string; fileId?: string }) => {
+  try {
+    const bytes = Buffer.from(dataBase64, 'base64');
+    if (!bytes.length || bytes.length > 300 * 1024 * 1024) return { success: false, error: 'הקובץ ריק או גדול מדי' };
+    if (!rem || rclone.isLocalRemote(rem)) {
+      const target = resolveLocalPath(filePath, rem);
+      const out = overwrite ? target : freeName(target, (x) => fs.existsSync(x));
+      await writeAtomic(out, bytes);
+      return { success: true, outputPath: out };
+    }
+    const rclonePath = rclone.getRcloneInfo().rclonePath || 'rclone';
+    const dst = rclone.cleanCloudPath(filePath);
+    if (!dst) return { success: false, error: 'Bad path' };
+    let out = dst;
+    if (!overwrite) {
+      const dir = dst.includes('/') ? dst.slice(0, dst.lastIndexOf('/')) : '';
+      // when the folder cannot be listed, stop: guessing that the name is free could replace a file
+      const { stdout } = await execFileAsync(rclonePath, ['lsf', '--max-depth', '1', `${rem}:${dir}`], { env: process.env, timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
+      const names = new Set(stdout.split('\n').map((l) => l.replace(/\/$/, '')).filter(Boolean).map((n) => (dir ? `${dir}/${n}` : n)));
+      out = freeName(dst, (x) => names.has(x));
+    }
+    const tmpDir = fs.mkdtempSync(path.join(app.getPath('temp'), 'reclone-save-'));
+    try {
+      const local = path.join(tmpDir, `upload${path.extname(out)}`);
+      await fs.promises.writeFile(local, bytes);
+      await execFileAsync(rclonePath, ['copyto', local, `${rem}:${out}`], { env: process.env, timeout: 900000 });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+    if (overwrite) {
+      // the file keeps its id: show the new picture as its thumbnail (Google needs a while to make its own)
+      const thumb = cloudThumbPath(rem, out, fileId);
+      await fs.promises.rm(cloudThumbPath(rem, out), { force: true }).catch(() => {});
+      if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(out) && bytes.length <= 20 * 1024 * 1024) {
+        await fs.promises.mkdir(THUMB_CACHE_DIR, { recursive: true }).then(() => fs.promises.writeFile(thumb, bytes)).catch(() => {});
+      } else await fs.promises.rm(thumb, { force: true }).catch(() => {});
+    }
+    return { success: true, outputPath: out };
+  } catch (e: any) {
+    return { success: false, error: String(e?.stderr || e?.message || e).trim().split('\n').pop() };
   }
 });
 
@@ -1032,10 +1112,7 @@ ipcMain.handle('rclone:get-thumbnail-url', async (_event, { remote, filePath, fi
   }
 
   // --- CLOUD / REMOTE FILES (e.g. Google Drive) ---
-  const cloudKey = fileId
-    ? `cloud_${fileId.replace(/[^a-zA-Z0-9_-]/g, '_')}`
-    : `cloud_${crypto.createHash('md5').update(`${remote}:${filePath}`).digest('hex')}`;
-  const cloudCachedJpg = path.join(THUMB_CACHE_DIR, `${cloudKey}.jpg`);
+  const cloudCachedJpg = cloudThumbPath(remote, filePath, fileId);
 
   if (fs.existsSync(cloudCachedJpg)) {
     return `local-resource://${encodeURIComponent(cloudCachedJpg)}`;
@@ -1467,7 +1544,7 @@ app.whenReady().then(async () => {
 
   // Serves local files to the window. Byte ranges are answered so videos can be scrubbed (seeking) in the preview.
   protocol.handle('local-resource', async (request) => {
-    const raw = request.url.replace('local-resource://', '');
+    const raw = request.url.replace('local-resource://', '').split('?')[0]; // "?v=" only tells versions of a file apart
     const filePath = decodeURIComponent(raw);
     const range = request.headers.get('range');
     if (!range) return net.fetch(pathToFileURL(filePath).toString());

@@ -2871,6 +2871,7 @@ dependencies = [
  "hex",
  "libc",
  "md-5",
+ "objc2-app-kit",
  "percent-encoding",
  "rand",
  "reqwest",

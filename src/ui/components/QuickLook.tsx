@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Maximize2, Minimize2, Pencil, X } from 'lucide-react';
 import type { RcloneItem } from '../../types';
 import { useTranslation } from '../../i18n/context';
 import { FileIcon } from './FileIcon';
 import { MediaPlayer } from './MediaPlayer';
 import { PdfView } from './PdfView';
-import { formatBytes } from '../../lib/utils';
+import { formatBytes, getFileCategory } from '../../lib/utils';
 import { ZoomImage } from './ZoomImage';
 import { backend } from '../lib/backend';
+import { canEditPicture } from '../lib/pictures';
+import { knownThumb, loadThumb, versioned } from '../lib/thumbs';
 import type { Backend } from '../../types/backend';
 
 type Preview = Awaited<ReturnType<Backend['getPreview']>>;
@@ -60,30 +62,56 @@ const InfoCard = ({ remote, item }: { remote: string; item: RcloneItem }) => {
  * Pictures, video, sound, PDF and text. Left/Right move to the next/previous file; Space or Esc closes.
  * Cloud video, sound, PDF and pictures are streamed through the engine, so they start without a full download.
  */
-export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClose, onOpen }: {
+export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClose, onOpen, onEdit }: {
   remote: string; items: RcloneItem[]; index: number; local: boolean;
   /** where the file sits on screen, to grow from (and shrink back to) */
   origin: (item: RcloneItem) => DOMRect | null;
   onIndex: (i: number) => void; onClose: () => void; onOpen: (item: RcloneItem) => void;
+  onEdit: (item: RcloneItem) => void;
 }) => {
   const { t, isRtl } = useTranslation();
   const item = items[index];
   const [pv, setPv] = useState<Preview | null>(null);
   const [sharp, setSharp] = useState(false); // the real content is ready: drop the blurred stand-in
   const [failed, setFailed] = useState(false);
+  /** the file's thumbnail, shown enlarged and softly blurred while the full picture / video loads (like Apple Photos) */
+  const [poster, setPoster] = useState<string | null>(null);
+  /** loading took longer than a moment: only then a small ring appears, so quick files just open */
+  const [slow, setSlow] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<'from' | 'open' | 'closing'>(reduceMotion() ? 'open' : 'from');
   const [fromTf, setFromTf] = useState('');
 
   useEffect(() => {
     let cancelled = false;
-    setPv(null); setSharp(false); setFailed(false);
-    if (item.IsDir) { setPv({ kind: 'none' } as Preview); return; }
+    setPv(null); setSharp(false); setFailed(false); setSlow(false);
+    const cat = getFileCategory(item.Name, item.IsDir);
+    const wantsPoster = !item.IsDir && (cat === 'image' || cat === 'video');
+    const known = wantsPoster ? knownThumb(remote, item) : undefined;
+    setPoster(known ?? null);
+    if (wantsPoster && !known) loadThumb(remote, item).then((u) => { if (!cancelled && u) setPoster(u); }).catch(() => {});
+    const slowTimer = setTimeout(() => { if (!cancelled) setSlow(true); }, 300);
+    if (item.IsDir) { setPv({ kind: 'none' } as Preview); return () => { cancelled = true; clearTimeout(slowTimer); }; }
     backend.getPreview(remote, item.Path, item.Size)
-      .then((r) => { if (!cancelled) setPv(r); })
+      .then((r) => { if (!cancelled) setPv(r.url ? { ...r, url: versioned(r.url, item) } : r); })
       .catch((e) => { if (!cancelled) setPv({ kind: 'none', error: String(e?.message || e) }); });
-    return () => { cancelled = true; };
-  }, [remote, item.Path, item.Size]);
+    return () => { cancelled = true; clearTimeout(slowTimer); };
+  }, [remote, item.Path, item.Size]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Full screen: the panel fills the window and the window itself goes full screen (a page may not do that by itself in
+   * the macOS web view). On the way out the window returns to what it was.
+   */
+  const [full, setFull] = useState(false);
+  const fullRef = useRef(false);
+  const windowWasFull = useRef(false);
+  const goFull = useCallback((on: boolean) => {
+    if (fullRef.current === on) return;
+    fullRef.current = on; setFull(on);
+    if (on) backend.setWindowFullscreen(true).then((was) => { windowWasFull.current = was; }).catch(() => {});
+    else if (!windowWasFull.current) backend.setWindowFullscreen(false).catch(() => {});
+  }, []);
+  useEffect(() => () => goFull(false), [goFull]);
 
   /** transform that puts the panel exactly over the file's icon */
   const toOrigin = useCallback((it: RcloneItem) => {
@@ -103,16 +131,17 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = useCallback(() => {
-    if (reduceMotion()) { onClose(); return; }
+    if (reduceMotion() || fullRef.current) { goFull(false); onClose(); return; }
     setFromTf(toOrigin(item));
     setPhase('closing');
     setTimeout(onClose, 200);
-  }, [item, onClose, toOrigin]);
+  }, [item, onClose, toOrigin, goFull]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT') return;
+      if (e.key === 'Escape' && fullRef.current) { e.preventDefault(); e.stopPropagation(); goFull(false); return; } // back to the window first
       if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); close(); return; }
       // "next" is the arrow in reading order: left in Hebrew, right in English
       const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
@@ -122,7 +151,7 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [index, items.length, onIndex, close, isRtl]);
+  }, [index, items.length, onIndex, close, isRtl, goFull]);
 
   const openBtn = local && !item.IsDir && (
     <button onClick={() => onOpen(item)} className="flex items-center gap-2 rounded-md border border-white/[0.14] px-3.5 py-1.5 text-[13px] text-zinc-200 transition-colors hover:bg-white/[0.07]"><ExternalLink size={14} strokeWidth={1.5} />{t('preview.openApp')}</button>
@@ -135,15 +164,34 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
     </div>
   );
 
-  /** a quiet loading ring until the picture / video / PDF is ready; then it opens with a short zoom-in */
+  /**
+   * While a picture / video / PDF loads: if the file has a thumbnail, it fills the window enlarged and softly blurred
+   * (like Apple Photos with an iCloud original) and a small ring turns in the corner; the real file then fades in over it.
+   * Without a thumbnail: a quiet ring in the middle. Neither shows for loads shorter than 0.3 s.
+   */
   const waiting = !failed && (!pv || (!sharp && (pv.kind === 'image' || pv.kind === 'video' || pv.kind === 'pdf') && !pv.error && !pv.tooBig));
-  const standIn = waiting && (
-    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3">
-      <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-white/70" />
-      {!local && <span className="text-[12px] text-zinc-500">{t('preview.loadingCloud')}</span>}
-    </div>
+  const usePoster = !!poster && !failed && (!pv || ((pv.kind === 'image' || pv.kind === 'video') && !pv.error && !pv.tooBig));
+  const standIn = (
+    <>
+      {usePoster && (
+        <div className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-300 ease-out ${sharp ? 'opacity-0' : 'opacity-100'}`}>
+          <img src={poster!} alt="" draggable={false} className="h-full w-full scale-[1.04] object-contain blur-[10px] brightness-[0.82]" />
+        </div>
+      )}
+      {waiting && slow && (usePoster ? (
+        <span className="pointer-events-none absolute bottom-4 end-4 z-10 h-[22px] w-[22px] animate-spin rounded-full border-2 border-white/25 border-t-white/85" />
+      ) : (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3">
+          <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-white/70" />
+          {!local && <span className="text-[12px] text-zinc-500">{t('preview.loadingCloud')}</span>}
+        </div>
+      ))}
+    </>
   );
-  const reveal = `transition-[opacity,transform] duration-300 ease-out ${sharp ? 'scale-100 opacity-100' : 'scale-[0.94] opacity-0'}`;
+  // with a thumbnail the file fades in over it; without one it opens with a short zoom-in
+  const reveal = usePoster
+    ? `transition-opacity duration-300 ease-out ${sharp ? 'opacity-100' : 'opacity-0'}`
+    : `transition-[opacity,transform] duration-300 ease-out ${sharp ? 'scale-100 opacity-100' : 'scale-[0.94] opacity-0'}`;
 
   const body = () => {
     if (!pv) return null;
@@ -157,7 +205,7 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
       case 'image':
         return <div className={`relative h-full w-full ${reveal}`}><ZoomImage src={pv.url!} alt={item.Name} onLoad={() => setSharp(true)} onError={() => setFailed(true)} /></div>;
       case 'video':
-        return <div className={`relative h-full w-full ${reveal}`}><MediaPlayer key={pv.url} src={pv.url!} kind="video" onReady={() => setSharp(true)} /></div>;
+        return <div className={`relative h-full w-full ${reveal}`}><MediaPlayer key={pv.url} src={pv.url!} kind="video" onReady={() => setSharp(true)} onFullscreen={() => goFull(!fullRef.current)} /></div>;
       case 'audio':
         return <MediaPlayer key={pv.url} src={pv.url!} kind="audio" cover={<FileIcon name={item.Name} isDir={false} size={120} />} />;
       case 'pdf':
@@ -174,17 +222,18 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
   };
 
   const shown = phase === 'open';
+  const barBtn = 'flex h-[26px] w-[26px] items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.1] hover:text-zinc-100';
   // previous / next only show when the mouse is over the picture, so the window stays empty and calm
   const edgeBtn = 'absolute top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-neutral-700/80 text-neutral-100 opacity-0 backdrop-blur transition-opacity hover:bg-neutral-600/90 group-hover/ql:opacity-100 disabled:hidden';
   return createPortal(
     // like macOS Quick Look: a plain window over the files, no dimmed background
-    <div className="fixed inset-0 z-[115] flex items-center justify-center" dir="rtl" onMouseDown={close}>
+    <div className="fixed inset-0 z-[115] flex items-center justify-center" onMouseDown={close}>
       <div
         ref={panel}
         role="dialog" aria-modal="true" aria-label={t('preview.title')}
         onMouseDown={(e) => e.stopPropagation()}
         style={{ transform: shown ? 'none' : fromTf || 'scale(0.9)', transition: phase === 'from' ? 'none' : 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms', opacity: shown ? 1 : 0 }}
-        className="rc-dark-scope flex h-[90vh] w-[min(1400px,92vw)] origin-center flex-col overflow-hidden rounded-xl border border-white/[0.1] bg-modal text-zinc-200 shadow-[0_24px_70px_rgba(0,0,0,0.55)]"
+        className={`rc-dark-scope flex origin-center flex-col overflow-hidden bg-modal text-zinc-200 ${full ? 'h-screen w-screen' : 'h-[90vh] w-[min(1400px,92vw)] rounded-xl border border-white/[0.1] shadow-[0_24px_70px_rgba(0,0,0,0.55)]'}`}
       >
         <div className="relative flex h-11 shrink-0 items-center px-3.5">
           <button onClick={close} aria-label={t('preview.close')} title={t('preview.close')} className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-white/[0.12] text-zinc-300 transition-colors hover:bg-white/[0.2] hover:text-zinc-100"><X size={12} strokeWidth={2} /></button>
@@ -193,7 +242,9 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
             <span className="truncate">{item.Name}</span>
           </div>
           <div className="flex-1" />
-          {local && !item.IsDir && <button onClick={() => onOpen(item)} aria-label={t('preview.openApp')} title={t('preview.openApp')} className="flex h-[26px] w-[26px] items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.1] hover:text-zinc-100"><ExternalLink size={14} strokeWidth={1.6} /></button>}
+          {pv?.kind === 'image' && !failed && !pv.error && canEditPicture(item) && <button onClick={() => { goFull(false); onEdit(item); }} aria-label={t('imageEdit.menu')} title={t('imageEdit.menu')} className={barBtn}><Pencil size={14} strokeWidth={1.6} /></button>}
+          {(pv?.kind === 'image' || pv?.kind === 'pdf') && !failed && !pv.error && <button onClick={() => goFull(!full)} aria-label={t(full ? 'preview.exitFullscreen' : 'preview.fullscreen')} title={t(full ? 'preview.exitFullscreen' : 'preview.fullscreen')} className={barBtn}>{full ? <Minimize2 size={14} strokeWidth={1.6} /> : <Maximize2 size={14} strokeWidth={1.6} />}</button>}
+          {local && !item.IsDir && <button onClick={() => onOpen(item)} aria-label={t('preview.openApp')} title={t('preview.openApp')} className={barBtn}><ExternalLink size={14} strokeWidth={1.6} /></button>}
         </div>
         <div className="group/ql relative flex min-h-0 flex-1 items-center justify-center bg-main">
           {standIn}

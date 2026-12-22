@@ -21,6 +21,7 @@ use crate::preview::ffmpeg_path;
 
 const FFMPEG_MISSING: &str = "ffmpeg-missing";
 
+#[derive(Debug)]
 struct ToolError {
     message: String,
     missing: bool,
@@ -219,6 +220,105 @@ pub async fn image_convert(core: &Core, input: &str, fmt: &str, remote: Option<S
             json!({ "success": false, "error": if missing { FFMPEG_MISSING.to_string() } else { e.message } })
         }
     }
+}
+
+// ---- saving bytes made in the page (edited pictures, PDFs made from pictures) ----
+
+/// Largest file the page may hand over in one piece.
+const SAVE_MAX: usize = 300 * 1024 * 1024;
+
+/// "photo.jpg" -> "photo (2).jpg", "photo (3).jpg", … the first name `taken` says is free.
+fn free_name(path: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(path) {
+        return path.to_string();
+    }
+    let (base, ext) = match (path.rfind('.'), path.rfind(['/', '\\'])) {
+        (Some(dot), Some(sep)) if dot > sep + 1 => (&path[..dot], &path[dot..]),
+        (Some(dot), None) if dot > 0 => (&path[..dot], &path[dot..]),
+        _ => (path, ""),
+    };
+    (2..10_000).map(|n| format!("{base} ({n}){ext}")).find(|p| !taken(p)).unwrap_or_else(|| format!("{base} (copy){ext}"))
+}
+
+/// Write next to the target first and swap it in, so a full disk or a crash never leaves a half-written original.
+async fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), ToolError> {
+    let err = |e: std::io::Error| ToolError { message: e.to_string(), missing: false };
+    let real = tokio::fs::canonicalize(target).await.unwrap_or_else(|_| target.to_path_buf()); // keep a symlink a symlink
+    let dir = real.parent().unwrap_or(Path::new("/"));
+    let mut rnd = [0u8; 6];
+    rand::fill(&mut rnd[..]);
+    let tmp = dir.join(format!(".reclone-save-{}", hex::encode(rnd)));
+    let res = async {
+        tokio::fs::write(&tmp, bytes).await?;
+        if let Ok(m) = tokio::fs::metadata(&real).await {
+            let _ = tokio::fs::set_permissions(&tmp, m.permissions()).await;
+        }
+        tokio::fs::rename(&tmp, &real).await
+    }
+    .await;
+    if res.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    res.map_err(err)
+}
+
+/// Write `data_b64` (base64) to `path`, on this computer or in the cloud. Without `overwrite` an existing name gets a
+/// " (2)" suffix instead of being replaced. Returns `{ success, outputPath }`.
+pub async fn save_file_bytes(core: &Core, path: &str, data_b64: &str, overwrite: bool, remote: Option<String>, file_id: Option<String>) -> Value {
+    use base64::Engine as _;
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data_b64.as_bytes()) else {
+        return json!({ "success": false, "error": "Bad data" });
+    };
+    if bytes.is_empty() || bytes.len() > SAVE_MAX {
+        return json!({ "success": false, "error": tr!("הקובץ ריק או גדול מדי", "The file is empty or too large") });
+    }
+    let res: Result<String, ToolError> = match remote.as_deref().filter(|r| !is_local_remote(r)) {
+        None => {
+            let target = resolve_local(path, remote.as_deref()).to_string_lossy().into_owned();
+            let out = if overwrite { target } else { free_name(&target, |p| Path::new(p).exists()) };
+            write_atomic(Path::new(&out), &bytes).await.map(|_| out)
+        }
+        Some(r) => save_to_cloud(core, r, path, &bytes, overwrite, file_id).await,
+    };
+    match res {
+        Ok(out) => json!({ "success": true, "outputPath": out }),
+        Err(e) => {
+            log_fail(core, &tr!("השמירה נכשלה", "Saving failed"), &e);
+            json!({ "success": false, "error": e.message })
+        }
+    }
+}
+
+async fn save_to_cloud(core: &Core, r: &str, path: &str, bytes: &[u8], overwrite: bool, file_id: Option<String>) -> Result<String, ToolError> {
+    let dst = clean_cloud_path(path);
+    if dst.is_empty() {
+        return Err(ToolError { message: "Bad path".into(), missing: false });
+    }
+    let out = if overwrite {
+        dst
+    } else {
+        let dir = dst.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+        // when the folder cannot be listed, stop: guessing that the name is free could replace a file
+        let listed = core.rclone.run(&["lsf".into(), "--max-depth".into(), "1".into(), format!("{r}:{dir}")], Duration::from_secs(60)).await.map_err(tool_err)?;
+        let names: Vec<&str> = listed.stdout.lines().map(|l| l.trim_end_matches('/')).collect();
+        let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+        free_name(&dst, |p| names.iter().any(|n| format!("{prefix}{n}") == p))
+    };
+    let tmp = temp_work("reclone-rs-convert-")?;
+    let local = tmp.join(format!("upload{}", crate::paths::ext_lower(&out)));
+    let res = async {
+        tokio::fs::write(&local, bytes).await.map_err(|e| ToolError { message: e.to_string(), missing: false })?;
+        rclone_copyto(core, local.to_string_lossy().into_owned(), format!("{r}:{out}"), Duration::from_secs(900)).await
+    }
+    .await;
+    let _ = std::fs::remove_dir_all(&tmp);
+    res?;
+    if overwrite {
+        // the file keeps its id and its path: what was remembered about the old content must go
+        crate::stream::forget(r, &out);
+        crate::preview::replace_cloud_thumb(core, r, &out, file_id.as_deref(), bytes).await;
+    }
+    Ok(out)
 }
 
 // ---- archives ----
@@ -522,6 +622,26 @@ pub async fn find_duplicates(dir: &str, remote: Option<String>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn free_names() {
+        let taken = ["a/p.jpg", "a/p (2).jpg"];
+        assert_eq!(free_name("a/q.jpg", |p| taken.contains(&p)), "a/q.jpg");
+        assert_eq!(free_name("a/p.jpg", |p| taken.contains(&p)), "a/p (3).jpg");
+        assert_eq!(free_name("a.b/readme", |p| p == "a.b/readme"), "a.b/readme (2)");
+    }
+
+    #[tokio::test]
+    async fn atomic_write_replaces_and_leaves_nothing_behind() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.jpg");
+        std::fs::write(&p, b"old").unwrap();
+        write_atomic(&p, b"new content").await.unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"new content");
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1);
+        // a folder that does not exist: an error, and no file
+        assert!(write_atomic(&d.path().join("none/x.jpg"), b"x").await.is_err());
+    }
 
     #[test]
     fn swap_extension() {

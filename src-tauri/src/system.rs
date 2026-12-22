@@ -79,6 +79,23 @@ pub fn open_external(app: &AppHandle, url: &str) -> bool {
 
 /// Is Shift held right now? Drags inside the page reach the app through Tauri's native drag events, which carry no
 /// keys, and Shift+drop means "move" instead of "copy".
+/// Where macOS put the window's red / yellow / green buttons, which lie over our own top bar: "left", or "right" when
+/// macOS itself runs right to left. "none": the system draws its own title bar above the page (Windows, Linux).
+#[cfg(target_os = "macos")]
+pub fn window_buttons_side(window: &tauri::Window) -> Option<&'static str> {
+    use objc2_app_kit::{NSWindow, NSWindowButton};
+    let ptr = window.ns_window().ok()?.cast::<NSWindow>();
+    // SAFETY: Tauri owns a live NSWindow for as long as `window`, and synchronous commands run on the main thread
+    let ns = unsafe { ptr.as_ref() }?;
+    let close = ns.standardWindowButton(NSWindowButton::CloseButton)?;
+    Some(if close.frame().origin.x > ns.frame().size.width / 2.0 { "right" } else { "left" })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn window_buttons_side(_window: &tauri::Window) -> Option<&'static str> {
+    Some("none")
+}
+
 #[cfg(target_os = "macos")]
 pub fn shift_down() -> bool {
     #[link(name = "CoreGraphics", kind = "framework")]

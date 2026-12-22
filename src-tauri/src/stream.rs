@@ -168,6 +168,16 @@ async fn pass_through(engine: &crate::rcd::Engine, url: &str, auth: &str, range:
     b.header(header::CONTENT_LENGTH, body.len()).body(body.to_vec()).unwrap_or_default()
 }
 
+/// Drop what is in memory of a cloud file (it was just replaced).
+pub fn forget(remote: &str, path: &str) {
+    block_cache::remove(&format!("{remote}\u{0}{path}"), std::time::Duration::ZERO);
+}
+
+/// Same, when it was first read more than a minute ago: the file may have changed in the cloud since.
+pub fn forget_if_old(remote: &str, path: &str) {
+    block_cache::remove(&format!("{remote}\u{0}{path}"), std::time::Duration::from_secs(60));
+}
+
 /// Size of one cached piece of a cloud file.
 const BLOCK: u64 = 2 * 1024 * 1024;
 
@@ -176,12 +186,14 @@ mod block_cache {
     use super::BLOCK;
     use std::collections::{HashMap, VecDeque};
     use std::sync::{Arc, Mutex, OnceLock};
+    use std::time::{Duration, Instant};
 
     /// Memory the cache may use; the oldest pieces are dropped first.
     const LIMIT: usize = 64 * 1024 * 1024;
 
     #[derive(Default)]
     struct FileEntry {
+        since: Option<Instant>,
         size: Option<u64>,
         content_type: String,
         blocks: HashMap<u64, Arc<Vec<u8>>>,
@@ -221,6 +233,7 @@ mod block_cache {
         let Ok(mut c) = cache().lock() else { return };
         let c = &mut *c;
         let entry = c.files.entry(key.to_string()).or_default();
+        entry.since.get_or_insert_with(Instant::now);
         if total.is_some() {
             entry.size = total;
         }
@@ -246,6 +259,18 @@ mod block_cache {
                     c.bytes -= v.len();
                 }
             }
+        }
+    }
+
+    /// Forget a file whose first piece was read at least `age` ago.
+    pub fn remove(key: &str, age: Duration) {
+        let Ok(mut c) = cache().lock() else { return };
+        if c.files.get(key).and_then(|f| f.since).is_none_or(|t| t.elapsed() < age) {
+            return;
+        }
+        if let Some(f) = c.files.remove(key) {
+            c.bytes -= f.blocks.values().map(|b| b.len()).sum::<usize>();
+            c.order.retain(|(k, _)| k != key);
         }
     }
 
@@ -416,6 +441,17 @@ mod tests {
         assert_eq!(block_cache::read(key, total - 5, total - 1).unwrap(), data[data.len() - 5..].to_vec());
         assert!(block_cache::read(key, total, total).is_none());
         assert_eq!(block_cache::content_type(key), "video/quicktime");
+    }
+
+    #[test]
+    fn block_cache_forgets_a_replaced_file() {
+        let key = "test\u{0}c.mov";
+        block_cache::put(key, 0, &[7u8; 100], Some(100), "");
+        block_cache::remove(key, std::time::Duration::from_secs(60)); // just read: kept
+        assert!(block_cache::read(key, 0, 9).is_some());
+        forget("test", "c.mov");
+        assert!(block_cache::read(key, 0, 9).is_none());
+        assert_eq!(block_cache::size(key), None);
     }
 
     #[test]

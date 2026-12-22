@@ -290,6 +290,27 @@ pub async fn media_convert(core: Core_<'_>, input_path: String, output_path: Str
     Ok(crate::tools::media_convert(&core, &input_path, &output_path, &preset, remote).await)
 }
 
+/// The side of the window where macOS put its buttons ("left" / "right" / "none").
+#[tauri::command]
+pub fn window_buttons_side(window: tauri::Window) -> Option<&'static str> {
+    crate::system::window_buttons_side(&window)
+}
+
+/// Put the app's window in or out of full screen; returns whether it was in full screen before.
+#[tauri::command]
+pub fn set_window_fullscreen(window: tauri::Window, on: bool) -> bool {
+    let was = window.is_fullscreen().unwrap_or(false);
+    if was != on {
+        let _ = window.set_fullscreen(on);
+    }
+    was
+}
+
+#[tauri::command]
+pub async fn save_file_bytes(core: Core_<'_>, file_path: String, data_base64: String, overwrite: bool, remote: Option<String>, file_id: Option<String>) -> Result<Value, String> {
+    Ok(crate::tools::save_file_bytes(&core, &file_path, &data_base64, overwrite, remote, file_id).await)
+}
+
 #[tauri::command]
 pub async fn image_convert(core: Core_<'_>, input_path: String, target_format: String, remote: Option<String>) -> Result<Value, String> {
     Ok(crate::tools::image_convert(&core, &input_path, &target_format, remote).await)

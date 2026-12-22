@@ -183,6 +183,11 @@ const api: Backend = {
     return ipcRenderer.invoke('archive:extract', { archivePath, destDir, remote });
   },
 
+  saveFileBytes: (filePath: string, dataBase64: string, overwrite: boolean, remote?: string, fileId?: string): Promise<{ success: boolean; outputPath?: string; error?: string }> => {
+    return ipcRenderer.invoke('file:saveBytes', { filePath, dataBase64, overwrite, remote, fileId });
+  },
+  windowButtonsSide: (): Promise<'left' | 'right' | 'none' | null> => Promise.resolve(null), // Electron does not tell
+  setWindowFullscreen: (on: boolean): Promise<boolean> => ipcRenderer.invoke('window:fullscreen', on),
   imageConvert: (inputPath: string, targetFormat: 'jpeg' | 'png', remote?: string): Promise<{ success: boolean; outputPath?: string; error?: string }> => {
     return ipcRenderer.invoke('image:convert', { inputPath, targetFormat, remote });
   },

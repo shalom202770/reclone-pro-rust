@@ -66,6 +66,12 @@ export interface Backend {
   mediaConvert: (inputPath: string, outputPath: string, preset: "mp4" | "mp3" | "web", remote?: string) => Promise<{ success: boolean; error?: string; }>;
   archiveCompress: (sourcePath: string, outputPath: string, remote?: string) => Promise<{ success: boolean; error?: string; }>;
   archiveExtract: (archivePath: string, destDir: string, remote?: string) => Promise<{ success: boolean; error?: string; }>;
+  /** Save bytes made in the page (edited picture, PDF from pictures) on this computer or in the cloud; without `overwrite` a taken name gets " (2)". */
+  saveFileBytes: (filePath: string, dataBase64: string, overwrite: boolean, remote?: string, fileId?: string) => Promise<{ success: boolean; outputPath?: string; error?: string; }>;
+  /** Where the system's window buttons lie over the page; null when it is not known (then room is kept for them). */
+  windowButtonsSide: () => Promise<"left" | "right" | "none" | null>;
+  /** Put the app's window in or out of full screen; answers whether it was in full screen before. */
+  setWindowFullscreen: (on: boolean) => Promise<boolean>;
   imageConvert: (inputPath: string, targetFormat: "jpeg" | "png", remote?: string) => Promise<{ success: boolean; outputPath?: string; error?: string; }>;
   getChecksum: (filePath: string, algorithm: "md5" | "sha256", remote?: string) => Promise<{ success: boolean; hash?: string; algorithm?: string; error?: string; }>;
   getFileMetadata: (filePath: string, remote?: string) => Promise<{ success: boolean; metadata?: any; error?: string; }>;

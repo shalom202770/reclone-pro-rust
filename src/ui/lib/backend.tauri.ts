@@ -262,6 +262,9 @@ export const tauriBackend: Partial<Backend> = {
   onFfmpegInstallProgress: (cb) => subscribe('ffmpeg:install-progress', cb),
 
   mediaConvert: (inputPath, outputPath, preset, remote) => invoke('media_convert', { inputPath, outputPath, preset, remote }),
+  saveFileBytes: (filePath, dataBase64, overwrite, remote, fileId) => invoke('save_file_bytes', { filePath, dataBase64, overwrite, remote, fileId }),
+  windowButtonsSide: () => invoke('window_buttons_side'),
+  setWindowFullscreen: (on) => invoke('set_window_fullscreen', { on }),
   imageConvert: (inputPath, targetFormat, remote) => invoke('image_convert', { inputPath, targetFormat, remote }),
   archiveCompress: (sourcePath, outputPath, remote) => invoke('archive_compress', { sourcePath, outputPath, remote }),
   archiveExtract: (archivePath, destDir, remote) => invoke('archive_extract', { archivePath, destDir, remote }),

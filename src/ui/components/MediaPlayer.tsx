@@ -44,7 +44,7 @@ const Scrub = ({ value, max, buffered, onSeek, label }: { value: number; max: nu
  * Our own player for the preview: play/pause, 10 seconds back and forward, a scrub bar, playback speed, repeat,
  * volume, and for video picture-in-picture and full screen. Click the video to play or pause.
  */
-export const MediaPlayer = ({ src, kind, cover, onReady }: { src: string; kind: 'video' | 'audio'; cover?: React.ReactNode; onReady?: () => void }) => {
+export const MediaPlayer = ({ src, kind, cover, onReady, onFullscreen }: { src: string; kind: 'video' | 'audio'; cover?: React.ReactNode; onReady?: () => void; onFullscreen?: () => void }) => {
   const { t } = useTranslation();
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -118,7 +118,7 @@ export const MediaPlayer = ({ src, kind, cover, onReady }: { src: string; kind: 
           {'requestPictureInPicture' in HTMLVideoElement.prototype && (
             <button onClick={() => (ref.current as HTMLVideoElement)?.requestPictureInPicture?.().catch(() => {})} aria-label={t('preview.pip')} title={t('preview.pip')} className={btn}><PictureInPicture2 size={15} strokeWidth={1.7} /></button>
           )}
-          <button onClick={() => ref.current?.requestFullscreen?.().catch(() => {})} aria-label={t('preview.fullscreen')} title={t('preview.fullscreen')} className={btn}><Maximize2 size={14} strokeWidth={1.7} /></button>
+          <button onClick={onFullscreen} aria-label={t('preview.fullscreen')} title={t('preview.fullscreen')} className={btn}><Maximize2 size={14} strokeWidth={1.7} /></button>
         </>
       )}
     </div>

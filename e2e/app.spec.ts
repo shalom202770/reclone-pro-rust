@@ -832,3 +832,174 @@ test('rules: a run with nothing to do says so and leaves no row in the transfers
     await page.waitForLoadState('domcontentloaded');
   }
 });
+
+/** A real picture file: left half red, right half blue. */
+const makePicture = async (file: string, w: number, h: number, type = 'image/png') => {
+  const b64 = await page.evaluate(([cw, ch, ty]) => {
+    const c = document.createElement('canvas'); c.width = cw as number; c.height = ch as number;
+    const x = c.getContext('2d')!; x.fillStyle = '#ff0000'; x.fillRect(0, 0, c.width / 2, c.height); x.fillStyle = '#0000ff'; x.fillRect(c.width / 2, 0, c.width / 2, c.height);
+    return c.toDataURL(ty as string, 0.95).split(',')[1];
+  }, [w, h, type] as const);
+  fs.writeFileSync(path.join(FIXTURE, file), Buffer.from(b64, 'base64'));
+};
+/** Size and some colours of a picture file, read by the browser engine itself. */
+const readPicture = (file: string, points: [number, number][] = []) => page.evaluate(async ([b64, pts]) => {
+  const img = new Image(); img.src = `data:image/*;base64,${b64}`; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const x = c.getContext('2d')!; x.drawImage(img, 0, 0);
+  return { w: c.width, h: c.height, colors: pts.map(([a, b]) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3)) };
+}, [fs.readFileSync(path.join(FIXTURE, file)).toString('base64'), points] as const);
+const menuOn = async (name: string, item: string | RegExp) => {
+  await row(name).click({ button: 'right' });
+  await page.getByRole('button', { name: item }).last().click();
+};
+
+test('picture editor: crop, rotate, draw and resize are saved as a copy; the original is untouched', async () => {
+  await makePicture('photo.png', 400, 300);
+  const before = fs.readFileSync(path.join(FIXTURE, 'photo.png'));
+  await openFixtureInPane(0);
+  await (await moreItem('רענן')).click();
+  await menuOn('photo.png', 'ערוך תמונה');
+  const dlg = page.getByRole('dialog', { name: 'עריכת תמונה' });
+  const size = dlg.getByTestId('edit-size'); const stage = dlg.getByTestId('edit-stage');
+  await expect(size).toHaveText('400 × 300');
+  await expect(dlg.getByRole('button', { name: 'שמור', exact: true })).toBeDisabled(); // nothing to save yet
+
+  // crop: pull the bottom right corner to the middle of the picture
+  await dlg.getByRole('button', { name: 'חיתוך' }).click();
+  let b = (await stage.boundingBox())!;
+  await page.mouse.move(b.x + b.width - 3, b.y + b.height - 3); await page.mouse.down();
+  await page.mouse.move(b.x + b.width * 0.7, b.y + b.height * 0.7); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.up();
+  const frame = dlg.getByTestId('crop-frame'); const framed = (await frame.boundingBox())!;
+  // another pointer during a drag (a second finger, the mouse next to a pen) must not move the frame
+  await stage.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const ev = (t: string, id: number, x: number, y: number, to: EventTarget) => to.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, pointerId: id, clientX: r.left + r.width * x, clientY: r.top + r.height * y }));
+    ev('pointerdown', 7, 0.25, 0.25, el); ev('pointermove', 7, 0.25, 0.25, window);
+    ev('pointermove', 1, 0.9, 0.9, window); ev('pointerup', 1, 0.9, 0.9, window); ev('pointerup', 7, 0.25, 0.25, window);
+  });
+  expect(await frame.boundingBox()).toEqual(framed);
+  await dlg.getByRole('button', { name: 'חתוך', exact: true }).click();
+  await expect(size).toHaveText('200 × 150');
+  // undo and redo
+  await page.keyboard.press('ControlOrMeta+z'); await expect(size).toHaveText('400 × 300');
+  await page.keyboard.press('ControlOrMeta+Shift+z'); await expect(size).toHaveText('200 × 150');
+  await dlg.getByRole('button', { name: 'סיבוב' }).click();
+  await expect(size).toHaveText('150 × 200');
+
+  // a thick blue line across the (now all red) picture
+  await dlg.getByRole('button', { name: 'עט', exact: true }).click();
+  await dlg.getByRole('button', { name: 'צבע 3' }).click(); await dlg.getByRole('button', { name: 'עבה' }).click();
+  b = (await stage.boundingBox())!;
+  await page.mouse.move(b.x + b.width * 0.1, b.y + b.height / 2); await page.mouse.down();
+  await page.mouse.move(b.x + b.width * 0.5, b.y + b.height / 2); await page.mouse.move(b.x + b.width * 0.9, b.y + b.height / 2); await page.mouse.up();
+  // text, in Hebrew; the space key must type a space and not reach the file list
+  await dlg.getByRole('button', { name: 'טקסט', exact: true }).click();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height * 0.8);
+  await page.keyboard.type('שלום לך'); await page.keyboard.press('Enter');
+
+  await dlg.getByRole('button', { name: 'שמור', exact: true }).click();
+  await dlg.getByRole('button', { name: 'שמור כעותק' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(row('photo (ערוך).png')).toBeVisible();
+  const saved = await readPicture('photo (ערוך).png', [[75, 100], [75, 30]]);
+  expect([saved.w, saved.h]).toEqual([150, 200]);
+  expect(saved.colors[0]).toEqual([0x22, 0xc5, 0x5e]); // the line
+  expect(saved.colors[1]).toEqual([255, 0, 0]); // the picture
+  expect(fs.readFileSync(path.join(FIXTURE, 'photo.png')).equals(before)).toBe(true);
+
+  // a second copy gets its own name
+  await menuOn('photo.png', 'ערוך תמונה');
+  await dlg.getByRole('button', { name: 'גודל' }).click(); await dlg.getByRole('button', { name: '50%' }).click();
+  await expect(size).toHaveText('200 × 150');
+  await dlg.getByRole('button', { name: 'שמור', exact: true }).click(); await dlg.getByRole('button', { name: 'שמור כעותק' }).click();
+  await expect(row('photo (ערוך) (2).png')).toBeVisible();
+  expect(fs.readdirSync(FIXTURE).filter((n) => n.startsWith('.reclone-save'))).toEqual([]);
+});
+
+test('picture editor: replacing the original asks once more, and closing with changes asks too', async () => {
+  await makePicture('swap.jpg', 300, 200, 'image/jpeg');
+  const before = fs.readFileSync(path.join(FIXTURE, 'swap.jpg'));
+  await openFixtureInPane(0);
+  await (await moreItem('רענן')).click();
+  await menuOn('swap.jpg', 'ערוך תמונה');
+  const dlg = page.getByRole('dialog', { name: 'עריכת תמונה' });
+  await dlg.getByRole('button', { name: 'סיבוב' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('לסגור בלי לשמור?')).toBeVisible();
+  await page.getByRole('button', { name: 'המשך לערוך' }).click();
+  await expect(dlg.getByTestId('edit-size')).toHaveText('200 × 300');
+
+  await dlg.getByRole('button', { name: 'שמור', exact: true }).click();
+  await dlg.getByRole('button', { name: 'החלף את המקור' }).click();
+  await expect(page.getByText('להחליף את התמונה המקורית?')).toBeVisible();
+  expect(fs.readFileSync(path.join(FIXTURE, 'swap.jpg')).equals(before)).toBe(true); // not before the second yes
+  await page.getByRole('button', { name: 'החלף את המקור' }).last().click();
+  await expect(dlg).toHaveCount(0);
+  const after = await readPicture('swap.jpg');
+  expect([after.w, after.h]).toEqual([200, 300]);
+
+  // closing without changes does not ask
+  await menuOn('swap.jpg', 'ערוך תמונה');
+  await expect(dlg.getByTestId('edit-size')).toHaveText('200 × 300'); // the new version, not a remembered one
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+});
+
+test('pictures to one PDF: right-click on the selection, a page for each picture in list order', async () => {
+  await makePicture('p1.png', 400, 300); await makePicture('p2.jpg', 300, 600, 'image/jpeg');
+  await openFixtureInPane(0);
+  await (await moreItem('רענן')).click();
+  await row('p1.png').click(); await row('p2.jpg').click({ modifiers: ['ControlOrMeta'] });
+  await menuOn('p2.jpg', 'צור PDF מ-2 תמונות');
+  await expect(row('תמונות.pdf')).toBeVisible();
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(path.join(FIXTURE, 'תמונות.pdf'))) }).promise;
+  expect(doc.numPages).toBe(2);
+  const sizes = [];
+  for (const n of [1, 2]) { const p = await doc.getPage(n); const v = p.getViewport({ scale: 1 }); sizes.push([v.width, v.height]); expect((await p.getOperatorList()).fnArray.length).toBeGreaterThan(2); }
+  expect(sizes).toEqual([[842, 631.5], [421, 842]]);
+  // and our own viewer opens it
+  await row('תמונות.pdf').click(); await page.keyboard.press(' ');
+  const look = page.getByRole('dialog', { name: 'תצוגה מקדימה' });
+  await expect(look.getByText('מתוך 2')).toBeVisible();
+  await page.keyboard.press(' '); await expect(look).toHaveCount(0);
+});
+
+test('quick look: full screen for pictures, Escape leaves it first; one click zooms, a drag does not', async () => {
+  // the real window must not jump to full screen on the developer's desk: record what the page asks for
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('window:fullscreen');
+    (globalThis as any).__full = [];
+    ipcMain.handle('window:fullscreen', (_e, on) => { (globalThis as any).__full.push(on); return false; });
+  });
+  const asked = () => app.evaluate(() => (globalThis as any).__full as boolean[]);
+  await makePicture('wide.png', 800, 500);
+  await openFixtureInPane(0);
+  await (await moreItem('רענן')).click();
+  await row('wide.png').click(); await page.keyboard.press(' ');
+  const look = page.getByRole('dialog', { name: 'תצוגה מקדימה' });
+  const img = look.getByRole('img', { name: 'wide.png' });
+  await expect(img).toBeVisible();
+  await look.getByRole('button', { name: 'מסך מלא' }).click();
+  const win = await page.evaluate(() => [innerWidth, innerHeight]);
+  await expect.poll(async () => { const b = (await look.boundingBox())!; return [b.width, b.height]; }).toEqual(win);
+  expect(await asked()).toEqual([true]);
+  await page.keyboard.press('Escape');
+  await expect(look).toBeVisible(); // only full screen ended
+  expect(await asked()).toEqual([true, false]);
+
+  await page.waitForTimeout(400);
+  const b = (await img.boundingBox())!; const cx = b.x + b.width / 2; const cy = b.y + b.height / 2;
+  const zoomed = look.getByRole('button', { name: '250%' });
+  await page.mouse.click(cx, cy); await expect(zoomed).toBeVisible();
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 60, cy + 30, { steps: 4 }); await page.mouse.up();
+  await expect(zoomed).toBeVisible(); // moved around, still zoomed
+  await page.mouse.click(cx, cy); await expect(zoomed).toHaveCount(0);
+
+  await look.getByRole('button', { name: 'ערוך תמונה' }).click(); // from the preview straight to the editor
+  await expect(look).toHaveCount(0);
+  const dlg = page.getByRole('dialog', { name: 'עריכת תמונה' });
+  await expect(dlg.getByTestId('edit-size')).toHaveText('800 × 500');
+  await page.keyboard.press('Escape'); await expect(dlg).toHaveCount(0);
+});

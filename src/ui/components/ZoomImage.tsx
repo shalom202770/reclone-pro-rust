@@ -3,8 +3,9 @@ import React, { useEffect, useRef, useState } from 'react';
 const MIN = 1; const MAX = 8;
 
 /**
- * A picture you can zoom like in Preview: pinch with two fingers on the trackpad (or Ctrl/Cmd + scroll), double-click to
- * zoom in/out, and when zoomed, drag or scroll with two fingers to move around. The point under the fingers stays put.
+ * A picture you can zoom like in Preview: one click zooms in at that point (another click zooms back out), pinch with two
+ * fingers on the trackpad (or Ctrl/Cmd + scroll), and when zoomed, drag or scroll with two fingers to move around. The
+ * point under the fingers stays put. A click that ends a drag does not zoom.
  */
 export const ZoomImage = ({ src, alt, className, onLoad, onError }: {
   src: string; alt: string; className?: string; onLoad?: () => void; onError?: () => void;
@@ -46,22 +47,30 @@ export const ZoomImage = ({ src, alt, className, onLoad, onError }: {
     return () => el.removeEventListener('wheel', wheel);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** the pointer moved since it went down: that press was a drag, not a click */
+  const moved = useRef(false);
   const drag = (e: React.PointerEvent) => {
+    moved.current = false;
     if (state.current.z <= 1 || e.button !== 0) return;
     e.preventDefault();
     const sx = e.clientX; const sy = e.clientY; const { x, y } = state.current;
-    const move = (ev: PointerEvent) => setPan({ x: x + ev.clientX - sx, y: y + ev.clientY - sy });
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved.current = true;
+      setPan({ x: x + ev.clientX - sx, y: y + ev.clientY - sy });
+    };
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
-  const dbl = (e: React.MouseEvent) => {
+  const click = (e: React.MouseEvent) => {
+    if (e.button !== 0 || moved.current) return;
     const r = box.current!.getBoundingClientRect();
     zoomAt(state.current.z > 1 ? 1 : 2.5, e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
   };
 
   return (
     <div
-      ref={box} onPointerDown={drag} onDoubleClick={dbl}
+      ref={box} onPointerDown={drag} onClick={click}
       className={`relative h-full w-full overflow-hidden ${z > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
     >
       <img
@@ -70,7 +79,7 @@ export const ZoomImage = ({ src, alt, className, onLoad, onError }: {
         className={`h-full w-full select-none object-contain ${className ?? ''}`}
       />
       {z > 1 && (
-        <button onClick={() => { setZ(1); setPan({ x: 0, y: 0 }); }} className="tabular absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-neutral-800/90 px-2 py-0.5 text-[11.5px] text-neutral-100">
+        <button onClick={(e) => { e.stopPropagation(); setZ(1); setPan({ x: 0, y: 0 }); }} className="tabular absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-neutral-800/90 px-2 py-0.5 text-[11.5px] text-neutral-100">
           {Math.round(z * 100)}%
         </button>
       )}
