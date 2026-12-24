@@ -61,7 +61,7 @@ export interface FileBrowserProps {
   /** bumps when a transfer finishes, so the folder reloads */
   refreshToken: number;
   /** items dragged from a pane (or from the OS) dropped here */
-  onDropItems: (payload: DragPayload, dstDir: string, move: boolean) => void;
+  onDropItems: (payload: DragPayload, targetDir: string, keys: 'move' | 'copy' | null) => void;
   onDropOsFiles: (paths: string[], dstDir: string) => void;
   /** every pane has its own view: list or grid, and its own icon size */
   onViewChange: (patch: { mode?: ViewMode; iconSize?: number }) => void;
@@ -737,7 +737,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     onActivate();
     const raw = e.dataTransfer.getData(DRAG_MIME);
     if (raw) {
-      try { onDropItems(JSON.parse(raw) as DragPayload, target, e.shiftKey); } catch { /* ignore malformed drag data */ }
+      try { onDropItems(JSON.parse(raw) as DragPayload, target, e.shiftKey ? 'move' : e.altKey || (!backend.isMac && e.ctrlKey) ? 'copy' : null); } catch { /* ignore malformed drag data */ }
       return;
     }
     const paths = Array.from(e.dataTransfer.files).map((f) => backend.getPathForFile(f) || '').filter(Boolean);

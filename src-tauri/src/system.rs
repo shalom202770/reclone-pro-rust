@@ -96,26 +96,39 @@ pub fn window_buttons_side(_window: &tauri::Window) -> Option<&'static str> {
     Some("none")
 }
 
+/// What the keys held at a drop ask for: "move" (Shift), "copy" (Option on macOS, Ctrl on Windows, as in Finder and
+/// Explorer), or nothing.
+fn drop_choice(shift: bool, copy: bool) -> Option<&'static str> {
+    match (shift, copy) {
+        (true, _) => Some("move"),
+        (_, true) => Some("copy"),
+        _ => None,
+    }
+}
+
 #[cfg(target_os = "macos")]
-pub fn shift_down() -> bool {
+pub fn drop_keys() -> Option<&'static str> {
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
         fn CGEventSourceFlagsState(state_id: i32) -> u64;
     }
     const COMBINED_SESSION_STATE: i32 = 0;
     const MASK_SHIFT: u64 = 0x0002_0000;
+    const MASK_OPTION: u64 = 0x0008_0000;
     // SAFETY: plain read of the current modifier flags
-    unsafe { CGEventSourceFlagsState(COMBINED_SESSION_STATE) & MASK_SHIFT != 0 }
+    let flags = unsafe { CGEventSourceFlagsState(COMBINED_SESSION_STATE) };
+    drop_choice(flags & MASK_SHIFT != 0, flags & MASK_OPTION != 0)
 }
 
 #[cfg(windows)]
-pub fn shift_down() -> bool {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SHIFT};
+pub fn drop_keys() -> Option<&'static str> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
     // SAFETY: plain read of the key state
-    unsafe { (GetAsyncKeyState(VK_SHIFT as i32) as u16 & 0x8000) != 0 }
+    let down = |key: i32| unsafe { (GetAsyncKeyState(key) as u16 & 0x8000) != 0 };
+    drop_choice(down(VK_SHIFT as i32), down(VK_CONTROL as i32))
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-pub fn shift_down() -> bool {
-    false
+pub fn drop_keys() -> Option<&'static str> {
+    drop_choice(false, false)
 }

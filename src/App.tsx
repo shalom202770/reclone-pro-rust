@@ -5,7 +5,9 @@ import { UnifiedToolbar } from './ui/components/UnifiedToolbar';
 import { PaneBridge } from './ui/components/PaneBridge';
 import { FileBrowser, FileBrowserHandle, SelectionInfo, ViewMode, DragPayload } from './ui/components/FileBrowser';
 import { useTranslation } from './i18n/context';
-import { Toast } from './ui/components/Dialogs';
+import { ConfirmDialog, Toast } from './ui/components/Dialogs';
+import { formatBytes } from './lib/utils';
+import { findSpaceProblem, SpaceProblem } from './ui/lib/spaceCheck';
 import { PaneTabs, type TabInfo } from './ui/components/PaneTabs';
 import { RcloneSetup } from './ui/components/RcloneSetup';
 import { TransferBar } from './ui/components/TransferBar';
@@ -20,8 +22,8 @@ import { FfmpegSetup } from './ui/components/FfmpegSetup';
 import { startRuleScheduler } from './ui/lib/rules';
 import { applyGlass, loadFastEngine, loadGlass, loadUpdateOnStart } from './ui/lib/appSettings';
 import { clearLocal as clearLocalDirCache, getCached, putCached } from './ui/lib/dirCache';
-import { initTransferListener, startTransfers, useFinishedCount } from './ui/lib/transferStore';
-import { dirname, isLocalRemote, joinPath } from './ui/lib/paths';
+import { initTransferListener, startTransfers, TransferRequest, useFinishedCount } from './ui/lib/transferStore';
+import { dirname, isLocalRemote, joinPath, dropOperation } from './ui/lib/paths';
 import type { LogEntry, RcloneItem, RemoteInfo } from './types';
 import { backend } from './ui/lib/backend';
 import { isTauri } from './ui/lib/backend.tauri';
@@ -244,6 +246,17 @@ const App = () => {
 
   const showToast = useCallback((message: string, kind: 'ok' | 'error' = 'ok') => setToast({ message, kind, id: Date.now() }), []);
 
+  // transfers that surely do not fit wait here for the user's answer
+  const [spaceProblem, setSpaceProblem] = useState<SpaceProblem | null>(null);
+  const beginNow = useCallback((requests: TransferRequest[]) => {
+    startTransfers(requests);
+    showToast(t('browser.filesAdded', { count: requests.length }));
+  }, [showToast, t]);
+  const begin = useCallback(async (requests: TransferRequest[]) => {
+    const problem = await findSpaceProblem(requests);
+    if (problem) setSpaceProblem(problem); else beginNow(requests);
+  }, [beginNow]);
+
   type Entry = { Path: string; Name: string; Size: number; IsDir: boolean };
 
   /** Queue copy/move of items into dstDir of dstRemote, skipping impossible ones (same folder, folder into itself). */
@@ -259,12 +272,11 @@ const App = () => {
       requests.push({ name: it.Name, srcRemote, srcPath: it.Path, dstRemote, dstPath: joinPath(dstDir, it.Name, dstLocal), size: it.Size, isDir: it.IsDir, op });
     }
     if (requests.length) {
-      startTransfers(requests);
-      showToast(t('browser.filesAdded', { count: requests.length }));
+      void begin(requests);
     } else if (blocked) {
       showToast(blocked, 'error');
     }
-  }, [showToast, t]);
+  }, [begin, showToast, t]);
 
   /** Send what is selected in pane `src` to the other pane. */
   const transferFrom = (src: 0 | 1, op: 'copy' | 'move') => {
@@ -298,17 +310,16 @@ const App = () => {
     if (!list.length) return;
     const remote = panes[i].loc.remote;
     const dstDir = paneRefs[i].current?.getDir() ?? panes[i].loc.path;
-    startTransfers(list.map((f) => ({
+    void begin(list.map((f) => ({
       name: f.name, srcRemote: 'Local Mac', srcPath: f.path, dstRemote: remote,
       dstPath: joinPath(dstDir, f.name, isLocalRemote(remote)), size: f.size, isDir: f.isDir, op: 'copy' as const,
     })));
-    showToast(t('browser.filesAdded', { count: list.length }));
   };
 
   // Handlers given to the panes never change identity (they read the latest state through refs),
   // so React.memo can skip re-rendering a pane when only the toolbar or the other pane changed.
-  const latest = useRef({ panes, enqueue, showToast, t, transferFrom, uploadToPane, dual, active });
-  latest.current = { panes, enqueue, showToast, t, transferFrom, uploadToPane, dual, active };
+  const latest = useRef({ panes, remotes, begin, enqueue, showToast, t, transferFrom, uploadToPane, dual, active });
+  latest.current = { panes, remotes, begin, enqueue, showToast, t, transferFrom, uploadToPane, dual, active };
   const tabsRef = useRef(tabState);
   tabsRef.current = tabState;
   /** Change the tabs of one pane. `fn` gets the tabs (active one already holding the live state) and returns the new list, active index and which state to show. */
@@ -360,15 +371,22 @@ const App = () => {
     onSend: (op: 'copy' | 'move') => latest.current.transferFrom(i, op),
     onNavigate: (path: string) => go(i, { remote: latest.current.panes[i].loc.remote, path }),
     onRemoteChange: (remote: string) => go(i, { remote, path: '' }),
-    onDropItems: (payload: DragPayload, dstDir: string, move: boolean) =>
-      latest.current.enqueue(payload.remote, payload.items, latest.current.panes[i].loc.remote, dstDir, move ? 'move' : 'copy'),
+    onDropItems: (payload: DragPayload, dstDir: string, keys: 'move' | 'copy' | null) => {
+      const { panes: now, remotes: all, enqueue: send } = latest.current;
+      const remote = now[i].loc.remote;
+      const first = payload.items[0];
+      if (!first) return;
+      // the top level of "Shared with me" is other people's items: taking one out of there is never a plain move
+      const others = !!all.find((r) => r.name === payload.remote)?.isSharedWithMe && !first.Path.replace(/^\/+/, '').includes('/');
+      const op = others && !keys ? 'copy' : dropOperation({ remote: payload.remote, path: first.Path }, { remote, dir: dstDir }, keys);
+      send(payload.remote, payload.items, remote, dstDir, op);
+    },
     onDropOsFiles: (paths: string[], dstDir: string) => {
       const remote = latest.current.panes[i].loc.remote;
-      startTransfers(paths.map((p) => ({
+      void latest.current.begin(paths.map((p) => ({
         name: baseName(p), srcRemote: 'Local Mac', srcPath: p, dstRemote: remote,
         dstPath: joinPath(dstDir, baseName(p), isLocalRemote(remote)), op: 'copy' as const,
       })));
-      latest.current.showToast(latest.current.t('browser.filesAdded', { count: paths.length }));
     },
   })), [go, addTab]);
 
@@ -459,6 +477,16 @@ const App = () => {
       {syncSides && <SyncModal sides={syncSides} onClose={() => setSyncSides(null)} onToast={showToast} />}
       {compare && <CompareModal a={compare.a} b={compare.b} onCopy={compareCopy} onClose={() => setCompare(null)} />}
       {newVersion && !settingsOpen && <UpdateNotice version={newVersion} onClose={() => setNewVersion('')} onShow={() => { setNewVersion(''); setSettingsTab('updates'); setSettingsOpen(true); }} />}
+      {spaceProblem && (
+        <ConfirmDialog
+          title={t('browser.noSpaceTitle')}
+          message={t('browser.noSpaceText', { name: isLocalRemote(spaceProblem.remote) ? t('uiSidebar.local') : spaceProblem.remote, needed: `\u2066${formatBytes(spaceProblem.needed, 1)}\u2069`, free: `\u2066${formatBytes(spaceProblem.free, 1)}\u2069` })}
+          confirmLabel={t('browser.noSpaceAnyway')}
+          cancelLabel={t('browser.cancel')}
+          onConfirm={() => { setSpaceProblem(null); beginNow(spaceProblem.requests); }}
+          onClose={() => setSpaceProblem(null)}
+        />
+      )}
       {toast && <Toast key={toast.id} message={toast.message} kind={toast.kind} onDone={() => setToast(null)} />}
     </>
   );

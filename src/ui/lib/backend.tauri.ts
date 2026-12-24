@@ -71,7 +71,7 @@ const win = () => getCurrentWindow();
  *  - files from outside: a `DataTransfer` with empty `File`s of the same names; `getPathForFile(file)` then returns
  *    the real path for that name;
  *  - a drag that started in the page: the same `application/x-reclone-items` data the pane put on it at `dragstart`,
- *    and Shift (move instead of copy) read from the system at the moment of the drop.
+ *    and the keys held (Shift = move, Option / Ctrl = copy) read from the system at the moment of the drop.
  * The UI code stays as it is.
  */
 const DRAG_MIME = 'application/x-reclone-items'; // same as DRAG_MIME in components/FileBrowser.tsx
@@ -91,23 +91,23 @@ function installDragBridge() {
     const r = nodePlatform() === 'darwin' ? 1 : window.devicePixelRatio || 1;
     return { x: pos.x / r, y: pos.y / r };
   };
-  const fire = (type: 'dragover' | 'drop' | 'dragleave', target: Element, x: number, y: number, shiftKey = false) => {
+  const fire = (type: 'dragover' | 'drop' | 'dragleave', target: Element, x: number, y: number, keys: 'move' | 'copy' | null = null) => {
     const dt = new DataTransfer();
     if (internal) dt.setData(DRAG_MIME, internal);
     else for (const n of names) dt.items.add(new File([], n));
-    dt.dropEffect = shiftKey && internal ? 'move' : 'copy';
-    target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, shiftKey, dataTransfer: dt }));
+    dt.dropEffect = keys === 'move' && internal ? 'move' : 'copy';
+    target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, shiftKey: keys === 'move', altKey: keys === 'copy', dataTransfer: dt }));
   };
   const dropAt = async (x: number, y: number) => {
     dropped = true;
-    const shift = internal ? await invoke<boolean>('shift_down').catch(() => false) : false;
+    const keys = internal ? await invoke<'move' | 'copy' | null>('drop_keys').catch(() => null) : null;
     const el = document.elementFromPoint(x, y);
     if (!el) return;
-    fire('dragover', el, x, y, shift);
+    fire('dragover', el, x, y, keys);
     // let React apply what dragover decided (the folder under the pointer) before the drop reads it; on Windows no
     // native "over" events come first, so without this pause a drop on a folder would land in the pane's own folder
     await new Promise((r) => setTimeout(r, 50));
-    fire('drop', el, x, y, shift);
+    fire('drop', el, x, y, keys);
   };
   const reset = () => { lastTarget = null; names = []; internal = null; };
 
@@ -244,6 +244,7 @@ export const tauriBackend: Partial<Backend> = {
   listSharedDrives: (remote) => invoke('list_shared_drives', { remote }),
   addSharedDrive: (source, driveId, driveName) => invoke('add_shared_drive', { source, driveId, driveName }),
   addSharedWithMe: (source) => invoke('add_shared_with_me', { source }),
+  checkSpace: (dstRemote, dstPath, items) => invoke('check_space', { dstRemote, dstPath, items }),
   checkGoogleClientId: (clientId) => invoke('check_google_client_id', { clientId }),
   deleteRemote: (name) => invoke('delete_remote', { name }),
   readConfigContent: () => invoke('read_config_content'),

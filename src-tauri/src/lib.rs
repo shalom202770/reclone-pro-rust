@@ -18,6 +18,7 @@ mod rcd;
 mod search;
 mod selftest;
 mod share_link;
+mod space;
 mod stream;
 mod sync;
 mod system;
@@ -125,6 +126,7 @@ pub fn run() {
             commands::list_shared_drives,
             commands::add_shared_drive,
             commands::add_shared_with_me,
+            commands::check_space,
             commands::check_google_client_id,
             commands::delete_remote,
             commands::read_config_content,
@@ -149,7 +151,7 @@ pub fn run() {
             commands::get_checksum,
             commands::get_file_metadata,
             commands::find_duplicates,
-            commands::shift_down,
+            commands::drop_keys,
             commands::set_language,
         ])
         .on_page_load(selftest::on_page_load)

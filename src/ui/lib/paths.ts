@@ -57,3 +57,19 @@ export const displayExt = (name: string): string => {
   const i = name.lastIndexOf('.');
   return i > 0 && i < name.length - 1 ? name.slice(i + 1).toUpperCase() : '';
 };
+
+/** The disk a local path is on: a drive letter, a mounted volume, or the main disk. */
+const volumeOf = (p: string): string => {
+  const path = p.replace(/\\/g, '/');
+  return (path.match(/^([A-Za-z]):/)?.[1].toLowerCase()) ?? path.match(/^\/(?:Volumes|mnt|media\/[^/]+|run\/media\/[^/]+)\/[^/]+/)?.[0] ?? '/';
+};
+
+/**
+ * What dropping dragged items does, as in Finder and Explorer: inside one account or one disk they move (the cloud only
+ * changes the folder, nothing is sent again); to another account or disk they are copied. Held keys win.
+ */
+export const dropOperation = (src: { remote: string; path: string }, dst: { remote: string; dir: string }, keys: 'move' | 'copy' | null): 'move' | 'copy' => {
+  if (keys) return keys;
+  if (isLocalRemote(src.remote) && isLocalRemote(dst.remote)) return volumeOf(src.path) === volumeOf(dst.dir) ? 'move' : 'copy';
+  return src.remote === dst.remote ? 'move' : 'copy';
+};

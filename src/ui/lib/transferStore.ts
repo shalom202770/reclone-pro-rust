@@ -112,6 +112,10 @@ export const initTransferListener = (): (() => void) | undefined => {
   });
 };
 
+/** Bytes still on their way to one account or disk by transfers that have not ended. */
+export const pendingBytes = (dstRemote: string): number =>
+  tasks.reduce((n, t) => (t.dstRemote === dstRemote && !isEnded(t) ? n + Math.max(0, t.size - t.transferred) : n), 0);
+
 export const startTransfers = (requests: TransferRequest[]) => {
   const api = backend;
   if (!api || requests.length === 0) return;

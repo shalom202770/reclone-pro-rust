@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -279,8 +279,8 @@ impl Transfers {
             args.push(format!("--bwlimit={bw}"));
         }
         if single_file {
+            // never --no-check-dest here: it switches --ignore-existing off, and a file with the same name is replaced
             args.push("--no-traverse".into());
-            args.push("--no-check-dest".into());
         } else {
             args.push("--fast-list".into());
         }
@@ -306,15 +306,17 @@ impl Transfers {
         let me = self.clone();
         tauri::async_runtime::spawn(async move {
             let last_error = Arc::new(Mutex::new(String::new()));
+            let moved = Arc::new(AtomicU64::new(0)); // files rclone reports as sent
             let mut readers = Vec::new();
             for stream in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as Box<_>)].into_iter().flatten() {
                 let me = me.clone();
                 let id = task.id.clone();
                 let last_error = last_error.clone();
+                let moved = moved.clone();
                 readers.push(tauri::async_runtime::spawn(async move {
                     let mut lines = BufReader::new(stream).lines();
                     while let Ok(Some(line)) = lines.next_line().await {
-                        me.read_line(&id, &line, &last_error);
+                        me.read_line(&id, &line, &last_error, &moved);
                     }
                 }));
             }
@@ -329,6 +331,10 @@ impl Transfers {
                 return; // "cancelled" was already sent
             }
             match status {
+                // rclone left the one file alone because its name is taken: say so, it is not a success
+                Ok(s) if s.success() && single_file && moved.load(Ordering::Relaxed) == 0 => {
+                    me.fail(&task, tr!("כבר יש ביעד קובץ בשם \"{}\". שום דבר לא השתנה.", "The target already has a file named \"{}\". Nothing was changed.", task.name));
+                }
                 Ok(s) if s.success() => {
                     me.logs.info(tr!("ההעברה הושלמה בהצלחה: {}", "Transfer finished: {}", task.name));
                     me.emit(TransferUpdate {
@@ -354,7 +360,7 @@ impl Transfers {
     }
 
     /// One line of rclone output: a JSON stats line becomes a progress update, errors are remembered.
-    fn read_line(self: &Arc<Self>, id: &str, line: &str, last_error: &Mutex<String>) {
+    fn read_line(self: &Arc<Self>, id: &str, line: &str, last_error: &Mutex<String>, moved: &AtomicU64) {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             return;
@@ -386,6 +392,7 @@ impl Transfers {
             _ => 1.0,
         };
         let speed = n("speed");
+        moved.fetch_max(n("transfers") as u64, Ordering::Relaxed);
         let sub_files = stats
             .get("transferring")
             .and_then(Value::as_array)

@@ -344,8 +344,8 @@ pub async fn find_duplicates(dir_path: String, remote: Option<String>) -> Result
 // ---- phase D: drag and drop ----
 
 #[tauri::command]
-pub fn shift_down() -> bool {
-    crate::system::shift_down()
+pub fn drop_keys() -> Option<&'static str> {
+    crate::system::drop_keys()
 }
 
 /// The interface language ("he" / "en"): the engine's own messages follow it.
@@ -367,4 +367,9 @@ pub async fn add_shared_drive(core: Core_<'_>, source: String, drive_id: String,
 #[tauri::command]
 pub async fn add_shared_with_me(core: Core_<'_>, source: String) -> Result<String, String> {
     crate::accounts::add_shared_with_me(&core, &source).await
+}
+
+#[tauri::command]
+pub async fn check_space(core: Core_<'_>, dst_remote: String, dst_path: String, items: Vec<crate::space::SpaceItem>) -> Result<Value, String> {
+    Ok(crate::space::check(&core, &dst_remote, &dst_path, items).await)
 }

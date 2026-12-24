@@ -377,3 +377,10 @@ Answers (user, 2026-12-21):
 - "Shared with me": `add_shared_with_me` does the same with `shared_with_me=true` (`RemoteInfo.isSharedWithMe`). Its top level is a list, not a folder (rclone would write to "My Drive"), so `Rclone::check_can_write` refuses writes there.
 - Self-test `src-tauri/selftest/shared-drives.js` (14 checks, macOS): needs a throw-away `RCLONE_CONFIG` with one made-up account `[fake_drive]` (secret `made-up-secret`, token `made-up-token`), a wrapper at `RECLONE_DATA_DIR/bin/rclone` that answers `backend drives` with `Office` (id `0AOffice`) and `עמותה לדוגמה`, and `tauri dev --config` with an older version and another identifier. Not yet checked with a real Google account.
 - ffmpeg on Windows: `.github/workflows/windows-check.yml` downloads, checks, unpacks and starts the real build on a Windows x64 runner with the app's own code (`real_windows_ffmpeg_download`).
+
+## Dragging, free space, same names (1.0.6)
+
+- A drop inside one account or one disk moves, elsewhere it copies; Shift = move, Option / Ctrl = copy (`dropOperation` in `src/ui/lib/paths.ts`, keys from the `drop_keys` command; not read on Linux). A cloud folder move is one server-side change when the target has no folder of that name.
+- Single files must never get `--no-check-dest`: it switches `--ignore-existing` off and an existing file is replaced. A single file that rclone skipped is reported as failed. The locked Electron edition still has that flag (`electron/rclone.ts`).
+- `check_space` (`src-tauri/src/space.rs`, `src/ui/lib/spaceCheck.ts`) runs before transfers of 50 MB or more or of unknown size; sizes are lower bounds, and shared drives are not judged. Syncs, rules and "try again" are not checked.
+- Self-tests: `src-tauri/selftest/space.js` (9 checks) and `drag-move.js` (6 checks); their headers say what they need.

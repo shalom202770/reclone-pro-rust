@@ -171,7 +171,7 @@ pub async fn list_items(core: &Core, remote: &str, dir: &str, show_hidden: bool)
 }
 
 #[cfg(unix)]
-fn disk_space(path: &Path) -> Option<RemoteStorageInfo> {
+pub fn disk_space(path: &Path) -> Option<RemoteStorageInfo> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
     let c = CString::new(path.as_os_str().as_bytes()).ok()?;
@@ -187,7 +187,7 @@ fn disk_space(path: &Path) -> Option<RemoteStorageInfo> {
 }
 
 #[cfg(windows)]
-fn disk_space(path: &Path) -> Option<RemoteStorageInfo> {
+pub fn disk_space(path: &Path) -> Option<RemoteStorageInfo> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
