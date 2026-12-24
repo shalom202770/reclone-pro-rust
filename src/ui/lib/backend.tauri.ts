@@ -243,6 +243,7 @@ export const tauriBackend: Partial<Backend> = {
   updateRemoteKey: (name, clientId, clientSecret) => invoke('update_remote_key', { name, clientId, clientSecret }),
   listSharedDrives: (remote) => invoke('list_shared_drives', { remote }),
   addSharedDrive: (source, driveId, driveName) => invoke('add_shared_drive', { source, driveId, driveName }),
+  addSharedWithMe: (source) => invoke('add_shared_with_me', { source }),
   checkGoogleClientId: (clientId) => invoke('check_google_client_id', { clientId }),
   deleteRemote: (name) => invoke('delete_remote', { name }),
   readConfigContent: () => invoke('read_config_content'),

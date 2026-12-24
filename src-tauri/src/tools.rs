@@ -100,6 +100,9 @@ fn tool_err(e: impl ToString) -> ToolError {
 }
 
 async fn rclone_copyto(core: &Core, from: String, to: String, timeout: Duration) -> Result<(), ToolError> {
+    if let Some((remote, path)) = to.split_once(':') {
+        core.rclone.check_can_write(remote, path).map_err(|message| ToolError { message, missing: false })?;
+    }
     core.rclone.run(&["copyto".into(), from, to], timeout).await.map(|_| ()).map_err(tool_err)
 }
 

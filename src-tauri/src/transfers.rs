@@ -176,6 +176,16 @@ impl Transfers {
         let src_path: PathBuf = if src_local { sanitize_local_path(&task.src_path) } else { PathBuf::from(clean_cloud_path(&task.src_path)) };
         let dst_path: PathBuf = if dst_local { sanitize_local_path(&task.dst_path) } else { PathBuf::from(clean_cloud_path(&task.dst_path)) };
 
+        // a sync names the folder it fills, so a shared folder itself is a fine target; a plain copy names the new item
+        if !dst_local {
+            let dst = dst_path.to_string_lossy();
+            if task.sync_mode.is_none() || dst.is_empty() {
+                if let Err(e) = self.rclone.check_can_write(&task.dst_remote, &dst) {
+                    return self.fail(&task, e);
+                }
+            }
+        }
+
         // 1. local source must exist and be readable
         if src_local {
             if !src_path.exists() {

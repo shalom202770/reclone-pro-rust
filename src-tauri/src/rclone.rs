@@ -223,6 +223,37 @@ impl Rclone {
     }
 }
 
+/// "Shared with me" is a list, not a folder: what is written to its top level lands in "My Drive" and seems to vanish.
+/// `config` is the account's section of rclone.conf, `path` the item that would be written.
+fn is_shared_top(config: &std::collections::HashMap<String, String>, path: &str) -> bool {
+    config.get("shared_with_me").is_some_and(|v| v == "true") && !path.trim_matches('/').contains('/')
+}
+
+impl Rclone {
+    /// Refuses writing `path` on the top level of a "Shared with me" account; folders inside it are fine.
+    pub fn check_can_write(&self, remote: &str, path: &str) -> Result<(), String> {
+        if self.remote_config(remote).is_some_and(|c| is_shared_top(&c, path)) {
+            return Err(tr!("אי אפשר לשמור ישירות ב\"שותפו איתי\". פתחו תיקייה ששותפה איתכם ושמרו בתוכה.", "Nothing can be saved directly in \"Shared with me\". Open a folder that was shared with you and save inside it."));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod shared_with_me_tests {
+    use super::is_shared_top;
+
+    #[test]
+    fn only_the_top_level_of_shared_with_me_is_refused() {
+        let shared = [("shared_with_me".to_string(), "true".to_string())].into();
+        assert!(is_shared_top(&shared, "file.txt"));
+        assert!(is_shared_top(&shared, "/file.txt"));
+        assert!(is_shared_top(&shared, ""));
+        assert!(!is_shared_top(&shared, "Folder/file.txt"));
+        assert!(!is_shared_top(&[("team_drive".to_string(), "0A".to_string())].into(), "file.txt"));
+    }
+}
+
 /// The path printed by `rclone config file`, same rule as the Electron regex `(?:stored at:|file:)\s*(.+)`.
 fn config_file_from_output(text: &str) -> Option<String> {
     let low = text.to_lowercase();

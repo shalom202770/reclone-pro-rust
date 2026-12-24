@@ -47,6 +47,7 @@ pub async fn create_folder(core: &Core, remote: &str, dir: &str, name: &str) -> 
     }
     let clean = clean_cloud_path(dir);
     let target = if clean.is_empty() { name.to_string() } else { format!("{clean}/{name}") };
+    core.rclone.check_can_write(remote, &target)?;
     let rclone = core.rclone.clone();
     let t = format!("{remote}:{target}");
     core.via("operations/mkdir", json!({ "fs": format!("{remote}:"), "remote": target }), Duration::from_secs(120), async move {
@@ -112,6 +113,7 @@ pub async fn rename_item(core: &Core, remote: &str, old: &str, new: &str) -> Res
         return Err(no_rclone());
     }
     let (a, b) = (clean_cloud_path(old), clean_cloud_path(new));
+    core.rclone.check_can_write(remote, &b)?;
     core.rclone.run(&["moveto".into(), format!("{remote}:{a}"), format!("{remote}:{b}")], Duration::from_secs(600)).await?;
     core.logs.info(tr!("שם פריט ענן שונה: {b}", "Renamed to {b}"));
     Ok(true)

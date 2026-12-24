@@ -42,6 +42,9 @@ pub struct RemoteInfo {
     /// a Google Drive account that opens one shared drive (`team_drive` in rclone.conf)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_shared_drive: bool,
+    /// a Google Drive account that shows "Shared with me" (`shared_with_me` in rclone.conf)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_shared_with_me: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

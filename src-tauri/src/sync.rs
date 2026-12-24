@@ -39,6 +39,12 @@ pub async fn preview(
         res.error = Some("Rclone is not available".into());
         return res;
     }
+    if !crate::paths::is_local_remote(&dst_remote) && crate::paths::clean_cloud_path(&dst_path).is_empty() {
+        if let Err(e) = core.rclone.check_can_write(&dst_remote, "") {
+            res.error = Some(e);
+            return res;
+        }
+    }
     let verb = match mode {
         SyncMode::Mirror => "sync",
         SyncMode::Move => "move",

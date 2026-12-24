@@ -328,15 +328,15 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
                 {accounts.map((r) => (
                   <React.Fragment key={r.name}>
                   <div className="flex items-center gap-3 border-b border-white/[0.05] py-2">
-                    <span className="text-sky-400">{r.isUnion || r.type === 'union' ? <Layers size={16} strokeWidth={1.5} /> : r.isSharedDrive ? <Users size={16} strokeWidth={1.5} /> : <Cloud size={16} strokeWidth={1.5} />}</span>
+                    <span className="text-sky-400">{r.isUnion || r.type === 'union' ? <Layers size={16} strokeWidth={1.5} /> : r.isSharedDrive || r.isSharedWithMe ? <Users size={16} strokeWidth={1.5} /> : <Cloud size={16} strokeWidth={1.5} />}</span>
                     <span className="min-w-0 max-w-[280px] truncate text-[13px]">{r.name}</span>
                     {r.type === 'drive' && ownKeys && !ownKeys.has(r.name) && <span className="rounded bg-white/[0.07] px-1.5 text-[10.5px] text-zinc-400">{t('uiSettings.sharedKeyBadge')}</span>}
                     <span dir="ltr" className="font-mono text-[11px] text-zinc-500">{r.type}</span>
                     <button title={t('uiSettings.deleteAccount')} aria-label={`${t('uiSettings.deleteAccount')} ${r.name}`} onClick={() => setToDelete(r)} className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-red-500/15 hover:text-red-300"><Trash2 size={14} strokeWidth={1.5} /></button>
                     <span className="flex-1" />
-                    {isTauri() && r.type === 'drive' && !r.isSharedDrive && (
+                    {isTauri() && r.type === 'drive' && !r.isSharedDrive && !r.isSharedWithMe && (
                       <button onClick={() => setSharedFor((v) => (v === r.name ? null : r.name))} aria-expanded={sharedFor === r.name} className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100">
-                        <Users size={14} strokeWidth={1.5} /> {t('uiSettings.sharedDrives')}
+                        <Users size={14} strokeWidth={1.5} /> {t('uiSettings.sharedFolders')}
                       </button>
                     )}
                   </div>

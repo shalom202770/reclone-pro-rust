@@ -34,6 +34,8 @@ export interface Backend {
   listSharedDrives?: (remote: string) => Promise<Array<{ id: string; name: string }>>;
   /** Rust edition only: add a Drive account that opens one shared drive; resolves to the new account name. */
   addSharedDrive?: (source: string, driveId: string, driveName: string) => Promise<string>;
+  /** Rust edition only: add a Drive account that shows "Shared with me"; resolves to the new account name. */
+  addSharedWithMe?: (source: string) => Promise<string>;
   checkGoogleClientId: (clientId: string) => Promise<{ ok: boolean; reason?: "format" | "unknown" | "network"; }>;
   setNativeTheme: (mode: "dark" | "light" | "auto") => Promise<boolean>;
   setFastEngine: (enabled: boolean) => Promise<boolean>;

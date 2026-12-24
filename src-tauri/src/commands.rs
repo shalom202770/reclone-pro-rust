@@ -363,3 +363,8 @@ pub async fn list_shared_drives(core: Core_<'_>, remote: String) -> Result<Vec<V
 pub async fn add_shared_drive(core: Core_<'_>, source: String, drive_id: String, drive_name: String) -> Result<String, String> {
     crate::accounts::add_shared_drive(&core, &source, &drive_id, &drive_name).await
 }
+
+#[tauri::command]
+pub async fn add_shared_with_me(core: Core_<'_>, source: String) -> Result<String, String> {
+    crate::accounts::add_shared_with_me(&core, &source).await
+}

@@ -154,7 +154,7 @@ export const Sidebar = ({ remotes, activeRemote, activePath, refreshToken, onSel
         {cloud.length > 0 && (
           <>
             <Title>{t('uiSidebar.clouds')}</Title>
-            {cloud.map((r) => remoteItem(r, r.isSharedDrive ? <Users size={15} strokeWidth={1.5} /> : <Cloud size={15} strokeWidth={1.5} />))}
+            {cloud.map((r) => remoteItem(r, (r.isSharedDrive || r.isSharedWithMe) ? <Users size={15} strokeWidth={1.5} /> : <Cloud size={15} strokeWidth={1.5} />))}
           </>
         )}
         <div className="flex items-center">

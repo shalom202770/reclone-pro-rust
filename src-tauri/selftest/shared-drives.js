@@ -26,10 +26,10 @@
 
     const dlg = document.querySelector('[role=dialog]');
     button(/חשבונות|Accounts/, dlg).click();
-    const open = await until(() => button(/^\s*(אחסון שיתופי|Shared drives)\s*$/, dlg));
+    const open = await until(() => button(/^\s*(תיקיות משותפות|Shared folders)\s*$/, dlg));
     ok('drive account has a shared drives button', !!open);
     open.click();
-    const add = await until(() => button(/^(הוסף|Add)$/, dlg));
+    const add = await until(() => dlg.querySelector('button[aria-label$=" Office"]'));
     ok('shared drives are listed', !!add && dlg.textContent.includes('עמותה לדוגמה') && dlg.textContent.includes('Office'));
     await sleep(3000);
     add.click();
@@ -43,7 +43,15 @@
     const again = await b.addSharedDrive('fake_drive', '0AOffice', 'Office');
     ok('a second add gets a free name', again === shared.name + '_2', again);
     ok('a bad drive id is refused', await b.addSharedDrive('fake_drive', '--x=1 y', 'x').then(() => false, () => true));
-    await sleep(3000);
+    dlg.querySelector('button[aria-label="הוסף שותפו איתי"], button[aria-label="Add Shared with me"]').click();
+    const mine = await until(async () => (await b.listRemotes()).find((r) => r.isSharedWithMe));
+    ok('"Shared with me" is added as its own account', mine && mine.name.startsWith('fake_drive_') && !mine.isSharedDrive, JSON.stringify(mine));
+    ok('its setting is in the config', /shared_with_me = true/.test(await b.readConfigContent()));
+    const why = await b.createFolder(mine.name, '', 'x').then(() => 'allowed', (e) => String(e?.message ?? e));
+    ok('a new folder on its top level is refused with a reason', /שותפו איתי|Shared with me/.test(why), why);
+    const ren = await b.renameItem(mine.name, 'a', 'b').then(() => 'allowed', (e) => String(e?.message ?? e));
+    ok('renaming on its top level is refused', /שותפו איתי|Shared with me/.test(ren), ren);
+    await sleep(1500);
   } catch (e) { fail++; say('FAIL exception ' + (e?.stack || e)); }
   say(`DONE pass=${pass} fail=${fail}`);
 })();

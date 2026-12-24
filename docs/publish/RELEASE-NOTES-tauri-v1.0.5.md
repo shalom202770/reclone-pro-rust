@@ -9,7 +9,9 @@
 
 ### חדש
 
-- **אחסון שיתופי של Google Drive.** בהגדרות, בלשונית חשבונות, ליד כל חשבון Google Drive יש כפתור **אחסון שיתופי**. הוא מציג את תיקיות האחסון השיתופי של הארגון או הצוות, ו**הוסף** מכניס כל אחת לסרגל הצד כחשבון נפרד, בלי להתחבר שוב.
+- **תיקיות משותפות של Google Drive.** בהגדרות, בלשונית חשבונות, ליד כל חשבון Google Drive יש כפתור **תיקיות משותפות**. משם מוסיפים לסרגל הצד, בלי להתחבר שוב:
+  - **שותפו איתי:** תיקיות וקבצים שאנשים אחרים שיתפו איתכם. שומרים בתוך תיקייה משותפת, לא ישירות ברשימה עצמה.
+  - **אחסון שיתופי:** האחסון השיתופי של הארגון או הצוות.
 - **בדיקת עדכונים בהפעלה.** כשיש גרסה חדשה מופיעה הודעה קטנה. אפשר לכבות את זה בהגדרות, בלשונית עדכוני תוכנה.
 - הסבר במסך החיבור מה לעשות כשגוגל מציגה "הגישה חסומה" (403).
 
@@ -42,7 +44,9 @@
 
 ### New
 
-- **Google Drive shared drives.** In Settings, Accounts, each Google Drive account has a **Shared drives** button. It lists the shared drives of your organization or team, and **Add** puts each one in the sidebar as its own account, with no second sign-in.
+- **Google Drive shared folders.** In Settings, Accounts, each Google Drive account has a **Shared folders** button. From there you add to the sidebar, with no second sign-in:
+  - **Shared with me:** folders and files other people shared with you. Save inside a shared folder, not directly in the list itself.
+  - **Shared drives:** the shared drives of your organization or team.
 - **Update check at start.** A small message appears when a new version is out. It can be turned off in Settings, Software updates.
 - The sign-in screen explains what to do when Google shows "Access blocked" (403).
 

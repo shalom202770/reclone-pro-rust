@@ -833,7 +833,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
   const remoteLabel = (r: string) => (isLocalRemote(r) ? t('browser.localDisk') : r);
   const AccountIcon = ({ info, name }: { info?: RemoteInfo; name: string }) =>
     isLocalRemote(name) || info?.isLocal ? <HardDrive size={14} strokeWidth={1.5} /> :
-    info?.isUnion ? <Layers size={14} strokeWidth={1.5} /> : info?.isSharedDrive ? <Users size={14} strokeWidth={1.5} /> : <Cloud size={14} strokeWidth={1.5} />;
+    info?.isUnion ? <Layers size={14} strokeWidth={1.5} /> : (info?.isSharedDrive || info?.isSharedWithMe) ? <Users size={14} strokeWidth={1.5} /> : <Cloud size={14} strokeWidth={1.5} />;
 
   const selectedBytes = selectedItems.reduce((s, i) => s + (i.IsDir ? 0 : i.Size), 0);
   // free space of this pane's account: the sidebar reads it (one account at a time) and caches it; here we only show it

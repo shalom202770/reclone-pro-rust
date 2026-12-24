@@ -16,6 +16,8 @@ export interface RemoteInfo {
   isUnion?: boolean;
   /** Rust edition: a Google Drive account that opens one shared drive. */
   isSharedDrive?: boolean;
+  /** Rust edition: a Google Drive account that shows "Shared with me". */
+  isSharedWithMe?: boolean;
   storage?: RemoteStorageInfo;
 }
 
