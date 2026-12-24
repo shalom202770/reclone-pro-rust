@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Cloud, FileText, Folder, Film, HardDrive, Image as ImageIcon, Layers, Monitor, Download, Plus, Settings, Terminal, Workflow } from 'lucide-react';
+import { Cloud, FileText, Folder, Film, HardDrive, Image as ImageIcon, Layers, Monitor, Download, Plus, Settings, Terminal, Users, Workflow } from 'lucide-react';
 import type { RemoteInfo, RemoteStorageInfo } from '../../types';
 import { useTranslation } from '../../i18n/context';
 import { formatBytes } from '../../lib/utils';
@@ -154,7 +154,7 @@ export const Sidebar = ({ remotes, activeRemote, activePath, refreshToken, onSel
         {cloud.length > 0 && (
           <>
             <Title>{t('uiSidebar.clouds')}</Title>
-            {cloud.map((r) => remoteItem(r, <Cloud size={15} strokeWidth={1.5} />))}
+            {cloud.map((r) => remoteItem(r, r.isSharedDrive ? <Users size={15} strokeWidth={1.5} /> : <Cloud size={15} strokeWidth={1.5} />))}
           </>
         )}
         <div className="flex items-center">

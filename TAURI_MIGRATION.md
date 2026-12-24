@@ -370,3 +370,9 @@ Answers (user, 2026-12-21):
 - **Q2:** a separate GitHub repository (e.g. `shalom202770/reclone-pro-rust`); updater endpoint `https://github.com/<owner>/<that-repo>/releases/latest/download/latest.json`. The Electron repo's releases are never touched.
 - **Q3:** accounts shared (same `rclone.conf`, found the same way as the Electron edition), UI settings separate (own WebKit storage under the new bundle id).
 - **Q4:** rclone downloaded on demand like Electron (no sidecar); ffmpeg too.
+
+## Shared drives (1.0.5)
+
+- `list_shared_drives` runs `rclone backend drives <remote>:`; `add_shared_drive` makes a new Drive account with the same sign-in and key plus `team_drive=<id>`. `RemoteInfo.isSharedDrive` marks such accounts. UI: `src/ui/components/SharedDrives.tsx` (Rust edition only).
+- Self-test `src-tauri/selftest/shared-drives.js` (10 checks, macOS): needs a throw-away `RCLONE_CONFIG` with one made-up account `[fake_drive]` (secret `made-up-secret`, token `made-up-token`), a wrapper at `RECLONE_DATA_DIR/bin/rclone` that answers `backend drives` with `Office` (id `0AOffice`) and `עמותה לדוגמה`, and `tauri dev --config` with an older version and another identifier. Not yet checked with a real Google shared drive.
+- ffmpeg on Windows: `.github/workflows/windows-check.yml` downloads, checks, unpacks and starts the real build on a Windows x64 runner with the app's own code (`real_windows_ffmpeg_download`).

@@ -1,0 +1,30 @@
+# Runs the unit tests on a real Windows x64 computer, and the app's own ffmpeg download code against the real files:
+# list, download, checksum, unpack, start. Runs when that code changes, or from the Actions tab.
+name: Windows check
+
+on:
+  push:
+    branches: [main]
+    paths: ['src-tauri/src/**', 'src-tauri/Cargo.*', '.github/workflows/windows-check.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      # tauri's build step needs the page folder to exist; its content does not matter for these tests
+      - run: mkdir dist && echo "<html></html>" > dist/index.html
+        shell: bash
+      - run: cargo test
+        working-directory: src-tauri
+      - run: cargo test real_windows_ffmpeg -- --ignored --nocapture
+        working-directory: src-tauri

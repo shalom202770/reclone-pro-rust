@@ -14,6 +14,8 @@ export interface RemoteInfo {
   icon?: string;
   isLocal?: boolean;
   isUnion?: boolean;
+  /** Rust edition: a Google Drive account that opens one shared drive. */
+  isSharedDrive?: boolean;
   storage?: RemoteStorageInfo;
 }
 

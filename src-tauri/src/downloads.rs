@@ -17,6 +17,21 @@ use tauri::Emitter;
 
 use crate::core::Core;
 
+/// A network error with its real cause: reqwest alone says only "error sending request", which helps nobody.
+fn net_error(e: &reqwest::Error) -> String {
+    let mut out = e.to_string();
+    let mut src = std::error::Error::source(e);
+    while let Some(s) = src {
+        let m = s.to_string();
+        if !out.contains(&m) {
+            out.push_str(": ");
+            out.push_str(&m);
+        }
+        src = s.source();
+    }
+    out
+}
+
 fn client(follow: bool) -> Result<reqwest::Client, String> {
     let policy = if follow {
         reqwest::redirect::Policy::custom(|attempt| {
@@ -31,18 +46,26 @@ fn client(follow: bool) -> Result<reqwest::Client, String> {
     } else {
         reqwest::redirect::Policy::none()
     };
-    reqwest::Client::builder().user_agent("reclone-pro").redirect(policy).https_only(true).build().map_err(|e| e.to_string())
+    reqwest::Client::builder()
+        .user_agent("reclone-pro")
+        .redirect(policy)
+        .https_only(true)
+        .connect_timeout(Duration::from_secs(20))
+        // a connection that goes silent must end with an error (and a new try), never hang the download window
+        .read_timeout(Duration::from_secs(45))
+        .build()
+        .map_err(|e| net_error(&e))
 }
 
 async fn get_text(url: &str) -> Result<String, String> {
     if !url.starts_with("https://") {
         return Err("Only https downloads are allowed".into());
     }
-    let res = client(true)?.get(url).timeout(Duration::from_secs(60)).send().await.map_err(|e| e.to_string())?;
+    let res = client(true)?.get(url).timeout(Duration::from_secs(60)).send().await.map_err(|e| net_error(&e))?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status().as_u16()));
     }
-    res.text().await.map_err(|e| e.to_string())
+    res.text().await.map_err(|e| net_error(&e))
 }
 
 /// Download to a file, reporting the percentage; returns the SHA256 of what was written.
@@ -50,7 +73,7 @@ async fn get_file(url: &str, dest: &Path, mut progress: impl FnMut(u8)) -> Resul
     if !url.starts_with("https://") {
         return Err("Only https downloads are allowed".into());
     }
-    let mut res = client(true)?.get(url).send().await.map_err(|e| e.to_string())?;
+    let mut res = client(true)?.get(url).send().await.map_err(|e| net_error(&e))?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status().as_u16()));
     }
@@ -58,7 +81,7 @@ async fn get_file(url: &str, dest: &Path, mut progress: impl FnMut(u8)) -> Resul
     let mut file = std::fs::File::create(dest).map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();
     let mut done: u64 = 0;
-    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = res.chunk().await.map_err(|e| net_error(&e))? {
         file.write_all(&chunk).map_err(|e| e.to_string())?;
         hash.update(&chunk);
         done += chunk.len() as u64;
@@ -67,6 +90,9 @@ async fn get_file(url: &str, dest: &Path, mut progress: impl FnMut(u8)) -> Resul
         }
     }
     file.flush().map_err(|e| e.to_string())?;
+    if total > 0 && done < total {
+        return Err(format!("The connection ended early ({done} of {total} bytes)"));
+    }
     Ok(hex::encode(hash.finalize()))
 }
 
@@ -241,8 +267,9 @@ pub async fn ffmpeg_status(core: &Core) -> Value {
     {
         c.creation_flags(0x0800_0000);
     }
-    // the first start of ffmpeg.exe can take ~10 s on Windows (antivirus scan)
-    let version = match tokio::time::timeout(Duration::from_secs(30), c.output()).await {
+    // the first start of ffmpeg.exe can take ~10 s on Windows (antivirus scan), more on a slow computer
+    let mut problem = String::new();
+    let version = match tokio::time::timeout(Duration::from_secs(60), c.output()).await {
         // "ffmpeg version 9.1-https://www.martin-riedl.de ..." → "9.1"
         Ok(Ok(o)) if o.status.success() => String::from_utf8_lossy(&o.stdout)
             .lines()
@@ -251,18 +278,41 @@ pub async fn ffmpeg_status(core: &Core) -> Value {
             .and_then(|r| r.split_whitespace().next())
             .map(|v| v.split("-http").next().unwrap_or(v).to_string())
             .unwrap_or_default(),
-        _ => String::new(),
+        Ok(Ok(o)) => {
+            problem = exit_reason(o.status.code());
+            String::new()
+        }
+        Ok(Err(e)) => {
+            problem = e.to_string();
+            String::new()
+        }
+        Err(_) => {
+            problem = tr!("ffmpeg לא הגיב במשך דקה", "ffmpeg did not answer for a minute");
+            String::new()
+        }
     };
-    json!({ "found": !version.is_empty(), "path": p, "version": version, "own": own })
+    json!({ "found": !version.is_empty(), "path": p, "version": version, "own": own, "problem": problem })
+}
+
+/// Why a program ended at once; Windows reports its own start failures as large exit codes.
+fn exit_reason(code: Option<i32>) -> String {
+    match code.map(|c| c as u32) {
+        Some(0xC000_0135) => tr!("חסר קובץ DLL (אולי האנטי-וירוס מחק אותו)", "a DLL file is missing (the antivirus may have removed it)"),
+        Some(0xC000_001D) => tr!("המעבד של המחשב ישן מדי לגרסה הזו", "this computer's processor is too old for this build"),
+        Some(0xC000_007B) => tr!("הקובץ לא מתאים למחשב הזה", "the file does not fit this computer"),
+        Some(c) if c >= 0xC000_0000 => format!("0x{c:08X}"),
+        Some(c) => format!("exit {c}"),
+        None => "killed".into(),
+    }
 }
 
 /// Fixed address of BtbN's rolling "latest" release (a plain download: no GitHub API call, no rate limit).
 const BTBN_BASE: &str = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest";
 
-/// Choose the Windows build from BtbN's `checksums.sha256` (one "<sha256>  <file name>" line per file).
-/// The newest stable-branch build (`ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip`) is preferred, the master build is the
-/// fallback. Returns the file name and its SHA256. `flavour` is `win64` or `winarm64`.
-fn pick_windows_build(checksums: &str, flavour: &str) -> Option<(String, String)> {
+/// The Windows builds in BtbN's `checksums.sha256` (one "<sha256>  <file name>" line per file),
+/// best first: the stable branches from the newest (`ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip`), then the master
+/// build. Each is a file name and its SHA256; the later ones are used when a download of the first fails. `flavour` is `win64` or `winarm64`.
+fn windows_builds(checksums: &str, flavour: &str) -> Vec<(String, String)> {
     let mut files: Vec<(&str, String)> = Vec::new();
     for line in checksums.lines() {
         let mut parts = line.split_whitespace();
@@ -282,16 +332,17 @@ fn pick_windows_build(checksums: &str, flavour: &str) -> Option<(String, String)
         }
         v.split('.').map(|p| p.parse().ok()).collect()
     };
-    let stable = files.iter().filter_map(|(n, sha)| version_of(n).map(|v| (v, *n, sha))).max_by(|a, b| a.0.cmp(&b.0));
-    if let Some((_, n, sha)) = stable {
-        return Some((n.to_string(), sha.clone()));
-    }
+    let mut stable: Vec<_> = files.iter().filter_map(|(n, sha)| version_of(n).map(|v| (v, *n, sha))).collect();
+    stable.sort_by(|a, b| b.0.cmp(&a.0));
     let master = format!("ffmpeg-master-latest-{flavour}-gpl-shared.zip");
-    files.iter().find(|(n, _)| *n == master).map(|(n, sha)| (n.to_string(), sha.clone()))
+    let last = files.iter().filter(|(n, _)| *n == master).map(|(n, sha)| (n.to_string(), sha.clone()));
+    stable.into_iter().map(|(_, n, sha)| (n.to_string(), sha.clone())).chain(last).collect()
 }
 
-/// The download address and its expected SHA256 for this computer.
-async fn pick_ffmpeg_build() -> Result<(String, String, String), String> {
+/// The download address and its expected SHA256 for this computer. `attempt` counts from 0: a new try reads the list
+/// again (BtbN replaces its files once a day, so for a few minutes the list and the files may not match) and moves on to
+/// the next build.
+async fn pick_ffmpeg_build(attempt: usize) -> Result<(String, String, String), String> {
     let (os, arch) = os_arch();
     if os == "windows" {
         let flavour = match arch {
@@ -302,7 +353,8 @@ async fn pick_ffmpeg_build() -> Result<(String, String, String), String> {
         // Read the file list from the fixed "latest" download address, never from the GitHub API: its "latest release"
         // flips to dated `autobuild-…` releases whose file names differ, and the API allows only 60 requests an hour.
         let sums = get_text(&format!("{BTBN_BASE}/checksums.sha256")).await?;
-        let Some((name, expected)) = pick_windows_build(&sums, flavour) else {
+        let builds = windows_builds(&sums, flavour);
+        let Some((name, expected)) = builds.get(attempt.min(builds.len().saturating_sub(1))).cloned() else {
             return Err("The ffmpeg download list has no Windows build for this computer".into());
         };
         return Ok((format!("{BTBN_BASE}/{name}"), expected, name));
@@ -319,7 +371,7 @@ async fn pick_ffmpeg_build() -> Result<(String, String, String), String> {
     };
     // the "latest" address redirects to the real file; its .sha256 sits next to it
     let latest = format!("https://ffmpeg.martin-riedl.de/redirect/latest/{os_name}/{a}/release/ffmpeg.zip");
-    let res = client(false)?.get(&latest).send().await.map_err(|e| e.to_string())?;
+    let res = client(false)?.get(&latest).send().await.map_err(|e| net_error(&e))?;
     let loc = res.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()).ok_or(format!("HTTP {}", res.status().as_u16()))?;
     let url = url::Url::parse(&latest).and_then(|b| b.join(loc)).map_err(|e| e.to_string())?.to_string();
     if !url.starts_with("https://ffmpeg.martin-riedl.de/") {
@@ -330,6 +382,24 @@ async fn pick_ffmpeg_build() -> Result<(String, String, String), String> {
     Ok((url, expected, label))
 }
 
+const FFMPEG_TRIES: usize = 3;
+
+/// One try: choose a build, download it and check it. Returns its label for the log.
+async fn fetch_ffmpeg(core: &Core, prog: &mut Progress<'_>, zip: &Path, attempt: usize) -> Result<String, String> {
+    prog.send("version", 0);
+    let (url, expected, label) = pick_ffmpeg_build(attempt).await?;
+    core.logs.command(format!("Downloading ffmpeg: {url}"));
+    let actual = get_file(&url, zip, |p| prog.send("download", p)).await?;
+    prog.send("verify", 100);
+    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("No checksum was published for the download".into());
+    }
+    if actual != expected {
+        return Err("The downloaded file does not match its checksum, so it was discarded".into());
+    }
+    Ok(label)
+}
+
 pub async fn install_ffmpeg(core: &Core) -> Value {
     let mut prog = Progress { core, event: "ffmpeg:install-progress", last: String::new() };
     let work = match tempfile_dir("reclone-ffmpeg-") {
@@ -337,18 +407,19 @@ pub async fn install_ffmpeg(core: &Core) -> Value {
         Err(e) => return json!({ "success": false, "message": e }),
     };
     let res: Result<Value, String> = async {
-        prog.send("version", 0);
-        let (url, expected, label) = pick_ffmpeg_build().await?;
-        core.logs.command(format!("Downloading ffmpeg: {url}"));
         let zip = work.join("ffmpeg.zip");
-        let actual = get_file(&url, &zip, |p| prog.send("download", p)).await?;
-        prog.send("verify", 100);
-        if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("No checksum was published for the download".into());
-        }
-        if actual != expected {
-            return Err("The downloaded file does not match its checksum, so it was discarded".into());
-        }
+        let mut attempt = 0;
+        let label = loop {
+            match fetch_ffmpeg(core, &mut prog, &zip, attempt).await {
+                Ok(label) => break label,
+                Err(e) if attempt + 1 < FFMPEG_TRIES => {
+                    attempt += 1;
+                    core.logs.info(format!("ffmpeg download, try {attempt} of {FFMPEG_TRIES} failed: {e}"));
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+                Err(e) => return Err(tr!("ההורדה נכשלה אחרי {FFMPEG_TRIES} ניסיונות. הסיבה: {e}", "The download failed after {FFMPEG_TRIES} tries. Reason: {e}")),
+            }
+        };
         prog.send("unpack", 100);
         let x = work.join("x");
         unzip(&zip, &x)?;
@@ -370,7 +441,9 @@ pub async fn install_ffmpeg(core: &Core) -> Value {
         let ok = st.get("found").and_then(Value::as_bool) == Some(true) && st.get("own").and_then(Value::as_bool) == Some(true);
         let own = dir.join(ffmpeg_exe()).to_string_lossy().into_owned();
         if !ok {
-            return Ok(json!({ "success": false, "message": "ffmpeg was unpacked but could not be started", "path": own }));
+            let why = st.get("problem").and_then(Value::as_str).unwrap_or("");
+            core.logs.error(format!("ffmpeg was unpacked but could not be started: {why} ({own})"));
+            return Ok(json!({ "success": false, "message": tr!("ffmpeg ירד ונפרס, אבל לא נפתח: {why}", "ffmpeg was downloaded but could not be started: {why}"), "path": own }));
         }
         let v = st.get("version").and_then(Value::as_str).unwrap_or("").to_string();
         core.logs.info(format!("ffmpeg {v} is ready ({label})"));
@@ -401,23 +474,23 @@ mod tests {
             "ffmpeg-n9.1-latest-win64-gpl-9.1.zip",
             "ffmpeg-n9.1-latest-winarm64-gpl-shared-9.1.zip",
         ]);
-        assert_eq!(pick_windows_build(&l, "win64").unwrap().0, "ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip");
-        assert_eq!(pick_windows_build(&l, "winarm64").unwrap().0, "ffmpeg-n9.1-latest-winarm64-gpl-shared-9.1.zip");
+        assert_eq!(windows_builds(&l, "win64")[0].0, "ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip");
+        assert_eq!(windows_builds(&l, "winarm64")[0].0, "ffmpeg-n9.1-latest-winarm64-gpl-shared-9.1.zip");
     }
 
     #[test]
     fn windows_build_compares_versions_as_numbers() {
         let l = sums(&["ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip", "ffmpeg-n10.0-latest-win64-gpl-shared-10.0.zip"]);
-        assert_eq!(pick_windows_build(&l, "win64").unwrap().0, "ffmpeg-n10.0-latest-win64-gpl-shared-10.0.zip");
+        assert_eq!(windows_builds(&l, "win64")[0].0, "ffmpeg-n10.0-latest-win64-gpl-shared-10.0.zip");
     }
 
     #[test]
     fn windows_build_falls_back_to_master_and_ignores_dated_daily_names() {
         let only_master = sums(&["ffmpeg-master-latest-win64-gpl-shared.zip", "ffmpeg-master-latest-win64-gpl.zip"]);
-        assert_eq!(pick_windows_build(&only_master, "win64").unwrap().0, "ffmpeg-master-latest-win64-gpl-shared.zip");
+        assert_eq!(windows_builds(&only_master, "win64")[0].0, "ffmpeg-master-latest-win64-gpl-shared.zip");
         // the names of the dated autobuild release carry a commit hash and no "latest": no match, no wrong pick
         let daily = sums(&["ffmpeg-n9.1-55-g7b14643730-win64-gpl-shared-9.1.zip", "ffmpeg-N-130566-g43ba638651-win64-gpl-shared.zip"]);
-        assert!(pick_windows_build(&daily, "win64").is_none());
+        assert!(windows_builds(&daily, "win64").is_empty());
     }
 
     #[test]
@@ -425,9 +498,40 @@ mod tests {
         let a = "a".repeat(64);
         let b = "b".repeat(64);
         let l = format!("{a} *ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip\r\n{b}  ffmpeg-master-latest-win64-gpl-shared.zip\r\nnot a line\r\n");
-        assert_eq!(pick_windows_build(&l, "win64"), Some(("ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip".to_string(), a)));
-        assert!(pick_windows_build("", "win64").is_none());
-        assert!(pick_windows_build("garbage", "win64").is_none());
+        assert_eq!(windows_builds(&l, "win64")[0], ("ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip".to_string(), a));
+        assert!(windows_builds("", "win64").is_empty());
+        assert!(windows_builds("garbage", "win64").is_empty());
+    }
+
+    #[test]
+    fn windows_build_later_tries_use_older_then_master() {
+        let l = sums(&["ffmpeg-master-latest-win64-gpl-shared.zip", "ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip", "ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip"]);
+        let names: Vec<_> = windows_builds(&l, "win64").into_iter().map(|b| b.0).collect();
+        assert_eq!(names, ["ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip", "ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip", "ffmpeg-master-latest-win64-gpl-shared.zip"]);
+    }
+
+    /// The real Windows files, fetched and unpacked with the app's own code on any system (network, ~90 MB each):
+    /// `cargo test real_windows_ffmpeg -- --ignored`
+    #[tokio::test]
+    #[ignore]
+    async fn real_windows_ffmpeg_download() {
+        let list = get_text(&format!("{BTBN_BASE}/checksums.sha256")).await.unwrap();
+        for flavour in ["win64", "winarm64"] {
+            let (name, sha) = windows_builds(&list, flavour)[0].clone();
+            let dir = tempfile::tempdir().unwrap();
+            let zip = dir.path().join("f.zip");
+            assert_eq!(get_file(&format!("{BTBN_BASE}/{name}"), &zip, |_| {}).await.unwrap(), sha, "{name}");
+            unzip(&zip, &dir.path().join("x")).unwrap();
+            let exe = find_file(&dir.path().join("x"), "ffmpeg.exe").unwrap();
+            let dlls = std::fs::read_dir(exe.parent().unwrap()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".dll")).count();
+            assert!(dlls >= 6, "{name}: {dlls} DLLs");
+            // on Windows, start the build made for this processor
+            if cfg!(all(windows, target_arch = "x86_64")) && flavour == "win64" || cfg!(all(windows, target_arch = "aarch64")) && flavour == "winarm64" {
+                let out = std::process::Command::new(&exe).arg("-version").output().unwrap();
+                assert!(out.status.success(), "{name}: {}", exit_reason(out.status.code()));
+                println!("started: {}", String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or(""));
+            }
+        }
     }
 
     #[test]

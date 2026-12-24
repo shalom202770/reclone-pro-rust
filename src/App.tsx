@@ -18,12 +18,14 @@ import { SyncModal, SyncSide } from './ui/components/SyncModal';
 import { RulesModal } from './ui/components/RulesModal';
 import { FfmpegSetup } from './ui/components/FfmpegSetup';
 import { startRuleScheduler } from './ui/lib/rules';
-import { applyGlass, loadFastEngine, loadGlass } from './ui/lib/appSettings';
+import { applyGlass, loadFastEngine, loadGlass, loadUpdateOnStart } from './ui/lib/appSettings';
 import { clearLocal as clearLocalDirCache, getCached, putCached } from './ui/lib/dirCache';
 import { initTransferListener, startTransfers, useFinishedCount } from './ui/lib/transferStore';
 import { dirname, isLocalRemote, joinPath } from './ui/lib/paths';
 import type { LogEntry, RcloneItem, RemoteInfo } from './types';
 import { backend } from './ui/lib/backend';
+import { isTauri } from './ui/lib/backend.tauri';
+import { UpdateNotice } from './ui/components/UpdateNotice';
 
 interface Loc { remote: string; path: string }
 /** A pane remembers where it has been, so Back/Forward work per pane. */
@@ -115,7 +117,7 @@ const App = () => {
   const [showHidden, setShowHidden] = useState<boolean>(() => readStored('reclone_show_hidden', false, (v) => v === '1'));
   const [dual, setDual] = useState<boolean>(() => readStored('reclone_dual_pane', true, (v) => v !== '0'));
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'appearance' | 'accounts'>('appearance');
+  const [settingsTab, setSettingsTab] = useState<'appearance' | 'accounts' | 'updates'>('appearance');
   const [unionOpen, setUnionOpen] = useState(false);
   const [rcloneSetup, setRcloneSetup] = useState<null | 'missing' | 'reinstall'>(null);
   const [logsOpen, setLogsOpen] = useState(false);
@@ -134,6 +136,13 @@ const App = () => {
   useEffect(() => { loadRemotes(); }, [loadRemotes]);
   useEffect(() => { backend.getSettings().then((s) => { if (!s.rcloneDetected) setRcloneSetup('missing'); }).catch(() => {}); }, []);
   useEffect(() => { applyGlass(loadGlass(), false); }, []);
+  // a quiet look for a new version shortly after the start; no connection or no news shows nothing
+  const [newVersion, setNewVersion] = useState('');
+  useEffect(() => {
+    if (!isTauri() || !loadUpdateOnStart()) return;
+    const timer = setTimeout(() => { backend.checkForUpdates().then((r) => { if (r.availableVersion) setNewVersion(r.availableVersion); }).catch(() => {}); }, 5000);
+    return () => clearTimeout(timer);
+  }, []);
   useEffect(() => { backend.setFastEngine(loadFastEngine()).catch(() => {}); }, []);
   // coming back to the app after the user worked in Finder or another program: what we remembered may be out of date
   useEffect(() => {
@@ -449,6 +458,7 @@ const App = () => {
       {rulesOpen && <RulesModal remotes={remotes} panes={paneSides()} onClose={() => setRulesOpen(false)} onToast={showToast} />}
       {syncSides && <SyncModal sides={syncSides} onClose={() => setSyncSides(null)} onToast={showToast} />}
       {compare && <CompareModal a={compare.a} b={compare.b} onCopy={compareCopy} onClose={() => setCompare(null)} />}
+      {newVersion && !settingsOpen && <UpdateNotice version={newVersion} onClose={() => setNewVersion('')} onShow={() => { setNewVersion(''); setSettingsTab('updates'); setSettingsOpen(true); }} />}
       {toast && <Toast key={toast.id} message={toast.message} kind={toast.kind} onDone={() => setToast(null)} />}
     </>
   );

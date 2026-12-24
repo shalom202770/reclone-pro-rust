@@ -18,12 +18,13 @@ fn remote_info(name: &str, kind: &str) -> RemoteInfo {
         icon: if union { "layers" } else { "cloud" }.into(),
         is_local: false,
         is_union: Some(union),
+        is_shared_drive: false,
     }
 }
 
 /// "This computer" first, then every rclone account with its type.
 pub async fn list_remotes(core: &Core) -> Vec<RemoteInfo> {
-    let mut remotes = vec![RemoteInfo { name: "Local Mac".into(), kind: "local".into(), icon: "laptop".into(), is_local: true, is_union: None }];
+    let mut remotes = vec![RemoteInfo { name: "Local Mac".into(), kind: "local".into(), icon: "laptop".into(), is_local: true, is_union: None, is_shared_drive: false }];
     if core.rclone.detected() {
         match core.rclone.run(&["listremotes".into(), "--long".into()], Duration::from_secs(30)).await {
             Ok(out) => {
@@ -73,6 +74,9 @@ pub async fn list_remotes(core: &Core) -> Vec<RemoteInfo> {
             }
             flush(&section, &kind, &mut remotes);
         }
+    }
+    for r in remotes.iter_mut().filter(|r| r.kind == "drive") {
+        r.is_shared_drive = core.rclone.remote_config(&r.name).is_some_and(|c| c.get("team_drive").is_some_and(|v| !v.is_empty()));
     }
     remotes
 }

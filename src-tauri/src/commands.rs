@@ -353,3 +353,13 @@ pub fn shift_down() -> bool {
 pub fn set_language(lang: String) {
     crate::i18n::set_english(lang == "en");
 }
+
+#[tauri::command]
+pub async fn list_shared_drives(core: Core_<'_>, remote: String) -> Result<Vec<Value>, String> {
+    crate::accounts::list_shared_drives(&core, &remote).await
+}
+
+#[tauri::command]
+pub async fn add_shared_drive(core: Core_<'_>, source: String, drive_id: String, drive_name: String) -> Result<String, String> {
+    crate::accounts::add_shared_drive(&core, &source, &drive_id, &drive_name).await
+}

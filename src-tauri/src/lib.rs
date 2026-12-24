@@ -122,6 +122,8 @@ pub fn run() {
             commands::create_remote,
             commands::create_union_remote,
             commands::update_remote_key,
+            commands::list_shared_drives,
+            commands::add_shared_drive,
             commands::check_google_client_id,
             commands::delete_remote,
             commands::read_config_content,

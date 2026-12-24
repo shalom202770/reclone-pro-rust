@@ -102,3 +102,7 @@ export const playDoneChime = () => {
     setTimeout(() => ctx.close().catch(() => {}), 1200);
   } catch { /* no audio available */ }
 };
+
+const UPDATE_START_KEY = 'reclone.updateOnStart';
+export const loadUpdateOnStart = (): boolean => { try { return localStorage.getItem(UPDATE_START_KEY) !== '0'; } catch { return true; } };
+export const saveUpdateOnStart = (on: boolean) => { try { localStorage.setItem(UPDATE_START_KEY, on ? '1' : '0'); } catch { /* ignore */ } };

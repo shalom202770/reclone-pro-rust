@@ -2,7 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowUp, ChevronDown, ChevronRight, Check, Cloud, Copy, ExternalLink, FolderPlus, HardDrive,
-  Layers, Link2, Pencil, RefreshCw, Trash2, AlertTriangle, Info, Fingerprint, FileArchive, PackageOpen, Image as ImageIcon,
+  Layers, Link2, Users, Pencil, RefreshCw, Trash2, AlertTriangle, Info, Fingerprint, FileArchive, PackageOpen, Image as ImageIcon,
   Film, Music, FolderInput, ListOrdered, LayoutGrid, LayoutList, Upload, FileUp, FolderUp, ZoomIn, ZoomOut, MoveRight, Star, Eye,
   Brush, FileText,
 } from 'lucide-react';
@@ -833,7 +833,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
   const remoteLabel = (r: string) => (isLocalRemote(r) ? t('browser.localDisk') : r);
   const AccountIcon = ({ info, name }: { info?: RemoteInfo; name: string }) =>
     isLocalRemote(name) || info?.isLocal ? <HardDrive size={14} strokeWidth={1.5} /> :
-    info?.isUnion ? <Layers size={14} strokeWidth={1.5} /> : <Cloud size={14} strokeWidth={1.5} />;
+    info?.isUnion ? <Layers size={14} strokeWidth={1.5} /> : info?.isSharedDrive ? <Users size={14} strokeWidth={1.5} /> : <Cloud size={14} strokeWidth={1.5} />;
 
   const selectedBytes = selectedItems.reduce((s, i) => s + (i.IsDir ? 0 : i.Size), 0);
   // free space of this pane's account: the sidebar reads it (one account at a time) and caches it; here we only show it

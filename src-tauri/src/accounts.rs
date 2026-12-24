@@ -298,3 +298,110 @@ pub async fn install_via_homebrew(core: &Core) -> Value {
         }
     }
 }
+
+/// Parse the output of `rclone backend drives <remote>:` into `[{ id, name }]` (shared drives, sorted by name).
+fn parse_shared_drives(stdout: &str) -> Vec<Value> {
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(stdout.trim()) else { return Vec::new() };
+    let mut out: Vec<(String, String)> = items
+        .iter()
+        .filter_map(|d| {
+            let id = d.get("id")?.as_str()?.trim().to_string();
+            let name = d.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            (!id.is_empty()).then(|| (id.clone(), if name.is_empty() { id } else { name }))
+        })
+        .collect();
+    out.sort_by_key(|a| a.1.to_lowercase());
+    out.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect()
+}
+
+/// A readable, safe remote name: letters (Hebrew too), digits, `_` and `-`.
+fn shared_remote_name(source: &str, drive: &str) -> String {
+    let clean = |s: &str| -> String { s.trim().chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect::<String>().trim_matches('_').to_string() };
+    let drive = clean(drive);
+    let mut name = if drive.is_empty() { format!("{source}_shared") } else { format!("{source}_{drive}") };
+    name.truncate(name.char_indices().nth(80).map_or(name.len(), |(i, _)| i));
+    name
+}
+
+/// The shared drives (Google "Shared drives", Hebrew "אחסון שיתופי") the signed-in Google account can open.
+pub async fn list_shared_drives(core: &Core, remote: &str) -> Result<Vec<Value>, String> {
+    if !valid_remote_name(remote) || !core.rclone.detected() {
+        return Err(tr!("שם החשבון אינו תקין או ש-Rclone אינו זמין", "The account name is not valid or rclone is not available"));
+    }
+    core.logs.command(tr!("בדיקת אחסון שיתופי בחשבון [{remote}]", "Looking for shared drives of [{remote}]"));
+    let out = core.rclone.run(&["backend".into(), "drives".into(), format!("{remote}:")], Duration::from_secs(60)).await.inspect_err(|e| core.logs.error(tr!("טעינת האחסון השיתופי נכשלה: {e}", "Loading shared drives failed: {e}")))?;
+    Ok(parse_shared_drives(&out.stdout))
+}
+
+/// Add a Drive account that opens one shared drive. It copies the sign-in and the key of `source`, so no second sign-in
+/// is needed. Returns the new account name. Secrets are never written to the log.
+pub async fn add_shared_drive(core: &Core, source: &str, drive_id: &str, drive_name: &str) -> Result<String, String> {
+    let safe_id = !drive_id.is_empty() && drive_id.len() < 100 && drive_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    if !valid_remote_name(source) || !safe_id || !core.rclone.detected() {
+        return Err(tr!("פרטי האחסון השיתופי אינם תקינים", "The shared drive details are not valid"));
+    }
+    let dump = core.rclone.run(&["config".into(), "dump".into()], Duration::from_secs(30)).await?;
+    let dump: Value = serde_json::from_str(&dump.stdout).map_err(|e| e.to_string())?;
+    let Some(src) = dump.get(source).filter(|c| c.get("type").and_then(Value::as_str) == Some("drive")) else {
+        return Err(tr!("החשבון לא נמצא או שאינו Google Drive", "The account was not found or is not Google Drive"));
+    };
+    let token = src.get("token").and_then(Value::as_str).unwrap_or("").to_string();
+    if token.is_empty() {
+        return Err(tr!("החשבון עוד לא מחובר. התחברו אליו קודם.", "This account is not signed in yet. Sign in first."));
+    }
+    // a name nobody uses yet
+    let base = shared_remote_name(source, drive_name);
+    let mut name = base.clone();
+    let mut n = 2;
+    while dump.get(&name).is_some() {
+        name = format!("{base}_{n}");
+        n += 1;
+    }
+    let mut args: Vec<String> = vec!["config".into(), "create".into(), name.clone(), "drive".into(), format!("token={token}"), format!("team_drive={drive_id}")];
+    for key in ["client_id", "client_secret", "scope"] {
+        if let Some(v) = src.get(key).and_then(Value::as_str).filter(|v| !v.is_empty()) {
+            args.push(format!("{key}={v}"));
+        }
+    }
+    args.push("--non-interactive".into());
+    core.logs.command(tr!("הוספת אחסון שיתופי \"{drive_name}\" לחשבון [{source}] בשם [{name}]", "Adding shared drive \"{drive_name}\" of [{source}] as [{name}]"));
+    core.rclone.run(&args, Duration::from_secs(60)).await.inspect_err(|e| core.logs.error(tr!("הוספת האחסון השיתופי נכשלה: {e}", "Adding the shared drive failed: {e}")))?;
+    // rclone may stop at a question after saving: make sure the shared drive id really is in the account
+    let check = core.rclone.run(&["config".into(), "dump".into()], Duration::from_secs(30)).await?;
+    let check: Value = serde_json::from_str(&check.stdout).map_err(|e| e.to_string())?;
+    if check.get(&name).and_then(|c| c.get("team_drive")).and_then(Value::as_str) != Some(drive_id) {
+        let fix = vec!["config".to_string(), "update".into(), name.clone(), format!("team_drive={drive_id}"), "--non-interactive".into()];
+        core.rclone.run(&fix, Duration::from_secs(30)).await?;
+    }
+    core.logs.info(tr!("האחסון השיתופי \"{drive_name}\" נוסף כחשבון {name}", "Shared drive \"{drive_name}\" added as {name}"));
+    engine_config_changed(core).await;
+    Ok(name)
+}
+
+#[cfg(test)]
+mod shared_drive_tests {
+    use super::*;
+
+    #[test]
+    fn parses_and_sorts_drives() {
+        let out = r#"[{"id":"0B","kind":"drive#teamDrive","name":"beta"},{"id":"0A","name":"Alpha"},{"name":"no id"}]"#;
+        let d = parse_shared_drives(out);
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[0]["name"], "Alpha");
+        assert_eq!(d[1]["id"], "0B");
+    }
+
+    #[test]
+    fn bad_output_gives_empty_list() {
+        assert!(parse_shared_drives("").is_empty());
+        assert!(parse_shared_drives("not json").is_empty());
+        assert!(parse_shared_drives("{}").is_empty());
+    }
+
+    #[test]
+    fn remote_name_is_safe() {
+        assert_eq!(shared_remote_name("work", "עמותה / משרד: 2026"), "work_עמותה___משרד__2026");
+        assert!(valid_remote_name(&shared_remote_name("a", "x:y/z[1]")));
+        assert_eq!(shared_remote_name("a", "  "), "a_shared");
+    }
+}

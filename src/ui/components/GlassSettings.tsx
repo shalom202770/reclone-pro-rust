@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Cloud, Download, HardDrive, Layers, Loader2, Palette, RefreshCw, Trash2, Wifi, X, Plus } from 'lucide-react';
+import { Cloud, Download, HardDrive, Layers, Loader2, Palette, RefreshCw, Trash2, Users, Wifi, X, Plus } from 'lucide-react';
 import type { RemoteInfo } from '../../types';
 import { useTranslation } from '../../i18n/context';
-import { applyFolderColor, applyGlass, applyTheme, loadFastEngine, loadFolderColor, loadGlass, loadNotifyDone, loadPerfSettings, loadTheme, PERF_DEFAULTS, playDoneChime, saveFastEngine, saveNotifyDone, savePerfSettings, PerfSettings, ThemeMode } from '../lib/appSettings';
+import { applyFolderColor, applyGlass, applyTheme, loadFastEngine, loadFolderColor, loadGlass, loadNotifyDone, loadPerfSettings, loadTheme, PERF_DEFAULTS, playDoneChime, saveFastEngine, saveNotifyDone, savePerfSettings, loadUpdateOnStart, saveUpdateOnStart, PerfSettings, ThemeMode } from '../lib/appSettings';
 import { isLocalRemote } from '../lib/paths';
 import { ConfirmDialog } from './Dialogs';
 import { FolderGlyph } from './FileIcon';
@@ -10,6 +10,8 @@ import { clearAll as clearFolderMemory } from '../lib/dirCache';
 import { GoogleKeyWizard } from './GoogleKeyWizard';
 import { FfmpegSetup } from './FfmpegSetup';
 import { backend } from '../lib/backend';
+import { isTauri } from '../lib/backend.tauri';
+import { SharedDrives } from './SharedDrives';
 import logoMark from '../../assets/logo-mark.png';
 
 /** Folder colour choices. The first one is the theme's own default (blue). Any other colour can be picked with the colour picker. */
@@ -120,6 +122,8 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
   const [accountName, setAccountName] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [keyWizard, setKeyWizard] = useState(false);
+  const [sharedFor, setSharedFor] = useState<string | null>(null);
+  const [updateOnStart, setUpdateOnStart] = useState(loadUpdateOnStart);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [ownKeys, setOwnKeys] = useState<Set<string> | null>(null);
@@ -322,14 +326,22 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
                 )}
                 {accounts.length === 0 && <div className="py-3 text-[13px] text-zinc-500">{t('uiSettings.noRemotes')}</div>}
                 {accounts.map((r) => (
-                  <div key={r.name} className="flex items-center gap-3 border-b border-white/[0.05] py-2">
-                    <span className="text-sky-400">{r.isUnion || r.type === 'union' ? <Layers size={16} strokeWidth={1.5} /> : <Cloud size={16} strokeWidth={1.5} />}</span>
+                  <React.Fragment key={r.name}>
+                  <div className="flex items-center gap-3 border-b border-white/[0.05] py-2">
+                    <span className="text-sky-400">{r.isUnion || r.type === 'union' ? <Layers size={16} strokeWidth={1.5} /> : r.isSharedDrive ? <Users size={16} strokeWidth={1.5} /> : <Cloud size={16} strokeWidth={1.5} />}</span>
                     <span className="min-w-0 max-w-[280px] truncate text-[13px]">{r.name}</span>
                     {r.type === 'drive' && ownKeys && !ownKeys.has(r.name) && <span className="rounded bg-white/[0.07] px-1.5 text-[10.5px] text-zinc-400">{t('uiSettings.sharedKeyBadge')}</span>}
                     <span dir="ltr" className="font-mono text-[11px] text-zinc-500">{r.type}</span>
                     <button title={t('uiSettings.deleteAccount')} aria-label={`${t('uiSettings.deleteAccount')} ${r.name}`} onClick={() => setToDelete(r)} className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-red-500/15 hover:text-red-300"><Trash2 size={14} strokeWidth={1.5} /></button>
                     <span className="flex-1" />
+                    {isTauri() && r.type === 'drive' && !r.isSharedDrive && (
+                      <button onClick={() => setSharedFor((v) => (v === r.name ? null : r.name))} aria-expanded={sharedFor === r.name} className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100">
+                        <Users size={14} strokeWidth={1.5} /> {t('uiSettings.sharedDrives')}
+                      </button>
+                    )}
                   </div>
+                  {sharedFor === r.name && <SharedDrives remote={r.name} onAdded={onRemotesChanged} onToast={onToast} />}
+                  </React.Fragment>
                 ))}
                 <div className="flex items-center gap-3 py-2 text-[12px] text-zinc-600"><HardDrive size={14} strokeWidth={1.5} /> {t('uiSidebar.local')}</div>
                 <button onClick={() => { onClose(); onOpenUnion(); }} className={`${btnGhost} mt-2 flex items-center gap-2 border border-white/10`}><Layers size={14} strokeWidth={1.5} /> {t('uiTools.toolbarUnion')}</button>
@@ -354,7 +366,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
                     {provider === 'drive' && (
                       <div className="rounded-lg border border-white/10 p-3">
                         <div className="text-[12px] font-semibold text-zinc-300">{t('uiSettings.ownKey')}</div>
-                        <div className="mb-2 mt-0.5 text-[11.5px] text-zinc-500">{t('uiSettings.ownKeyHint')}</div>
+                        <div className="mb-2 mt-0.5 text-[11.5px] text-zinc-500">{t('uiSettings.ownKeyHint')} {t('uiSettings.ownKeyBlocked')}</div>
                         <div className="grid grid-cols-2 gap-2">
                           <input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={t('uiSettings.clientId')} aria-label={t('uiSettings.clientId')} className={inputCls} disabled={connecting} />
                           <input dir="ltr" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder={t('uiSettings.clientSecret')} aria-label={t('uiSettings.clientSecret')} className={inputCls} disabled={connecting} />
@@ -440,6 +452,12 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
                   {update.kind === 'available' && <button onClick={() => { setUpdate({ kind: 'downloading', percent: 0, version: update.version, notes: update.notes }); backend.downloadUpdate().catch(() => setUpdate({ kind: 'error', message: '' })); }} className={btnPrimary}>{t('uiSettings.download')}</button>}
                   {update.kind === 'downloaded' && <button onClick={() => backend.installUpdate()} className={btnPrimary}>{t('uiSettings.installRestart')}</button>}
                 </div>
+                {isTauri() && (
+                  <div className="mt-3">
+                    <Toggle checked={updateOnStart} onChange={(v) => { setUpdateOnStart(v); saveUpdateOnStart(v); }} label={t('uiSettings.updateOnStart')} />
+                    <div className="-mt-1 ps-7 text-[11.5px] leading-relaxed text-zinc-600">{t('uiSettings.updateOnStartHint')}</div>
+                  </div>
+                )}
                 <div className="mt-3 text-[13px]">
                   {update.kind === 'up-to-date' && <span className="text-sky-300">{t('uiSettings.upToDate', { version })}</span>}
                   {update.kind === 'available' && <span className="text-zinc-300">{t('uiSettings.available', { version: update.version })}</span>}

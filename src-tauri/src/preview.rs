@@ -285,7 +285,7 @@ pub async fn thumbnail(core: &Core, remote: &str, file: &str, file_id: Option<St
         if let (Some(id), false) = (target, token.is_empty()) {
             let http = core.engine.http();
             let meta = http
-                .get(format!("https://www.googleapis.com/drive/v3/files/{id}?fields=id,thumbnailLink"))
+                .get(format!("https://www.googleapis.com/drive/v3/files/{id}?fields=id,thumbnailLink&supportsAllDrives=true"))
                 .bearer_auth(&token)
                 .timeout(Duration::from_secs(15))
                 .send()

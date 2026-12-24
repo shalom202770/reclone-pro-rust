@@ -30,6 +30,10 @@ export interface Backend {
   createUnionRemote: (name: string, upstreams: string[], policy?: string) => Promise<boolean>;
   showNotification: (title: string, body: string) => Promise<boolean>;
   updateRemoteKey: (name: string, clientId: string, clientSecret: string) => Promise<boolean>;
+  /** Rust edition only: Google shared drives (Hebrew "אחסון שיתופי") that a Drive account can open. */
+  listSharedDrives?: (remote: string) => Promise<Array<{ id: string; name: string }>>;
+  /** Rust edition only: add a Drive account that opens one shared drive; resolves to the new account name. */
+  addSharedDrive?: (source: string, driveId: string, driveName: string) => Promise<string>;
   checkGoogleClientId: (clientId: string) => Promise<{ ok: boolean; reason?: "format" | "unknown" | "network"; }>;
   setNativeTheme: (mode: "dark" | "light" | "auto") => Promise<boolean>;
   setFastEngine: (enabled: boolean) => Promise<boolean>;
@@ -49,7 +53,7 @@ export interface Backend {
   installRcloneDownload: () => Promise<{ success: boolean; message: string; path?: string; }>;
   onRcloneInstallProgress: (cb: (p: { stage: "version" | "download" | "verify" | "unpack" | "done"; percent: number; }) => void) => () => void;
   installForWindows: () => Promise<{ success: boolean; message: string; path?: string; }>;
-  checkForUpdates: () => Promise<{ success: boolean; currentVersion: string; error?: string; }>;
+  checkForUpdates: () => Promise<{ success: boolean; currentVersion: string; availableVersion?: string; error?: string; }>;
   downloadUpdate: () => Promise<{ success: boolean; error?: string; }>;
   installUpdate: () => void;
   onUpdaterStatus: (callback: (data: any) => void) => () => void;
